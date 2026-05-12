@@ -1,0 +1,126 @@
+diff --git a/src/filters/madgwick.cpp b/src/filters/madgwick.cpp
+index cd6fcc0..85b0c1d 100644
+--- a/src/filters/madgwick.cpp
++++ b/src/filters/madgwick.cpp
+@@ -46,12 +46,17 @@ void Madgwick::update() {
+ 
+ 	Eigen::Vector3d accel = mpu6050->get_accel();
+ 	Eigen::Vector3d gyro = mpu6050->get_gyro();
++	Eigen::Vector3d mag = ak09911c->get_flux_density();
+ 
+-	if (accel.norm() > 0) {
+-		accel.normalize();
+-	}
++	Eigen::Quaterniond mag_q(0, mag.x(), mag.y(), mag.z());
+ 	Eigen::Quaterniond gyro_q(0, gyro.x(), gyro.y(), gyro.z());
+ 
++	// Eigen::Quaterniond mag_compensated = orient * mag_q * orient.conjugate();
++	// heading = std::atan2(mag_compensated.y(), mag_compensated.x());
++	heading = std::atan2(mag.y(), mag.x());
++
++	if (accel.norm() > 0) accel.normalize();
++
+ 	Eigen::Vector3d f = calc_func(orient, accel);
+ 	Eigen::Matrix<double, 3, 4> J = calc_func_jacobian(orient);
+ 	Eigen::Vector4d gradient = J.transpose() * f;
+diff --git a/src/filters/madgwick.hpp b/src/filters/madgwick.hpp
+index 47e7093..8afbd75 100644
+--- a/src/filters/madgwick.hpp
++++ b/src/filters/madgwick.hpp
+@@ -13,6 +13,7 @@ public:
+ 
+ 	void update();
+ 	const Eigen::Quaterniond get_orient() const { return orient; };
++	const double get_heading() const { return heading; }
+ private:
+ 	telemetry::MPU6050 *mpu6050;
+ 	telemetry::AK09911C *ak09911c;
+@@ -23,6 +24,7 @@ private:
+ 	const double beta;
+ 
+ 	Eigen::Quaterniond orient{1.0, 0.0, 0.0, 0.0};
++	double heading = 0.0;
+ };
+ 
+ }
+diff --git a/src/main.cpp b/src/main.cpp
+index 44832e5..ae0452b 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -32,7 +32,9 @@ int main() {
+ 			udp.send_telemetry(
+ 				telemetry_field("gyro", accel_gyro.get_gyro()),
+ 				telemetry_field("accel", accel_gyro.get_accel()),
+-				telemetry_field("orient", orient)
++				telemetry_field("heading", madgwick.get_heading()),
++				telemetry_field("orient", orient),
++				telemetry_field("flux", compass.get_flux_density())
+ 			);
+ 		}
+ 
+diff --git a/src/telemetry/AK09911C.cpp b/src/telemetry/AK09911C.cpp
+index ff71fbd..8614771 100644
+--- a/src/telemetry/AK09911C.cpp
++++ b/src/telemetry/AK09911C.cpp
+@@ -98,6 +98,7 @@ bool AK09911C::reset() {
+         return false;
+     }
+ 
++    std::this_thread::sleep_for(std::chrono::microseconds(200));
+ 	if (i2c_smbus_write_byte_data(f_dev, AK09911C_CNTL3, AK09911C_SRST_BIT) < 0) {
+         handle_error("Failed to issue soft reset");
+         return false;
+@@ -138,7 +139,9 @@ bool AK09911C::read_flux_density() {
+ 					static_cast<double>(y),
+ 					static_cast<double>(z);
+ 
+-	flux_density = calib_A * (flux_density - calib_B);
++	// flux_density = calib_A * (flux_density - calib_B);
++
++	if (!flux_initialized) flux_initialized = true;
+ 
+ 	return true;
+ }
+@@ -188,6 +191,8 @@ void AK09911C::update() {
+ 	}
+ }
+ 
++//TODO: calibration for the compass
++
+ void AK09911C::read_calib() {
+ 	std::ifstream file("AK09911C.ini");
+ 	if (!file) return;
+@@ -198,4 +203,8 @@ void AK09911C::read_calib() {
+ 			file >> calib_A(i, j);
+ }
+ 
++const Eigen::Vector3d AK09911C::get_flux_density() const {
++    return flux_initialized ? flux_density : Eigen::Vector3d::Zero();
++}
++
+ }
+diff --git a/src/telemetry/AK09911C.hpp b/src/telemetry/AK09911C.hpp
+index a92de0a..178da7e 100644
+--- a/src/telemetry/AK09911C.hpp
++++ b/src/telemetry/AK09911C.hpp
+@@ -53,7 +53,7 @@ public:
+ 	AK09911C(bool run_update_thread = true);
+ 	bool reset() override;
+ 
+-	const Eigen::Vector3d get_flux_density() const { return flux_density; };
++	const Eigen::Vector3d get_flux_density() const;
+ private:
+ 	bool read_flux_density();
+ 
+@@ -68,9 +68,9 @@ private:
+     Eigen::Vector3d calib_B = Eigen::Vector3d::Zero();
+ 
+ 	std::atomic<double> x{0}, y{0}, z{0};
+-
++	
++	bool flux_initialized = false;
+ 	Eigen::Vector3d flux_density;
+-	Eigen::Vector3d calib_flux_density;
+ };
+ 
+ }
