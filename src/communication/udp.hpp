@@ -43,6 +43,21 @@ inline void append_value(std::string& out, const Eigen::Vector3d& v) {
 	out.append(buf, static_cast<std::size_t>(n));
 }
 
+inline void append_value(std::string& out, const Eigen::Vector2d& v) {
+	char buf[128];
+	const int n = std::snprintf(
+		buf, sizeof(buf),
+		"[%.6f, %.6f]",
+		v.x(), v.y()
+	);
+
+	if (n < 0 || n >= static_cast<int>(sizeof(buf))) {
+		throw std::runtime_error("Failed to format Eigen::Vector2d");
+	}
+
+	out.append(buf, static_cast<std::size_t>(n));
+}
+
 inline void append_value(std::string& out, const Eigen::Quaterniond& q) {
 	char buf[128];
 	const int n = std::snprintf(

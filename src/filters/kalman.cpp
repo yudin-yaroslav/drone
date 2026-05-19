@@ -4,6 +4,8 @@
 #include <cmath>
 #include <Eigen/Dense>
 
+#include "kalman.hpp"
+
 using namespace std::chrono;
 
 namespace filters {
@@ -11,9 +13,10 @@ namespace filters {
 Kalman::Kalman(
 		filters::Madgwick *madgwick,
 		telemetry::MPU6050 *mpu6050,
-		telemetry::BMP180 *bmp180
+		telemetry::BMP180 *bmp180,
+		telemetry::NEO6M *neo6m
 	)
-	: madgwick(madgwick), mpu6050(mpu6050), bmp180(bmp180) {
+	: madgwick(madgwick), mpu6050(mpu6050), bmp180(bmp180), neo6m(neo6m) {
 	state_transition_model.setIdentity();
 	control_input_model.setZero();
 
@@ -22,8 +25,8 @@ Kalman::Kalman(
 
 	control_vector.setZero();
 
-	priori_estimate_covariance.setZero();
-	posteriori_estimate_covariance.setZero();
+	priori_estimate_covariance.setIdentity();
+    posteriori_estimate_covariance.setIdentity();
 
 	Eigen::Matrix<double, STATE_DIM, 1> process_temp{
 	    PROCESS_NOISE_POSITION, PROCESS_NOISE_POSITION, PROCESS_NOISE_POSITION,
@@ -42,32 +45,21 @@ Kalman::Kalman(
 		Eigen::Matrix<double, OBSERV_DIM, OBSERV_DIM>::Identity();
 }
 
-void Kalman::predict_phase() {
-	static auto last_start = steady_clock::time_point{};
-	auto now = steady_clock::now();
-
-	duration<double> dt_temp;
-	if (last_start == steady_clock::time_point{}) {
-		dt_temp = duration<double>(0);
-	} else {
-		dt_temp = now - last_start;
-	}
-	last_start = now;
-
-	double dt = dt_temp.count();
+void Kalman::predict_phase(double dt) {
+	rotation_matrix = madgwick->get_orient().toRotationMatrix();
 
 	state_transition_model.block<3,3>(0,3) = dt * I3;
 	state_transition_model.block<3,3>(0,6) = -0.5 * dt * dt * rotation_matrix;
 	state_transition_model.block<3,3>(3,6) = -dt * rotation_matrix;
 
-	control_input_model.block<3,3>(0,0) = 0.5 * dt * dt * I3;
-	control_input_model.block<3,3>(3,0) = dt * I3;
+	control_input_model.block<3,3>(0,0) = 0.5 * dt * dt * rotation_matrix;
+	control_input_model.block<3,3>(3,0) = dt * rotation_matrix;
 
 	priori_state_estimate = \
 		state_transition_model*posteriori_state_estimate + control_input_model*control_vector;
 
 	priori_estimate_covariance = \
-		state_transition_model*posteriori_estimate_covariance*state_transition_model.transpose() + process_covariance;
+		state_transition_model*posteriori_estimate_covariance*state_transition_model.transpose() + (process_covariance*dt);
 }
 
 void Kalman::update_phase() {
@@ -75,11 +67,7 @@ void Kalman::update_phase() {
 	Eigen::Matrix<double, OBSERV_DIM, OBSERV_DIM> kalman_gain_denominator = observation_model*kalman_gain_nominator + observation_covariance;
 	kalman_gain = kalman_gain_nominator * kalman_gain_denominator.inverse();
 
-	Eigen::Vector3d predicted_observation = observation_model * priori_state_estimate;
-	Eigen::Vector3d innovation;
-	for(size_t i = 0; i < OBSERV_DIM; ++i) {
-		innovation(i) = observation_vector(i) - predicted_observation(i);
-	}
+	Eigen::Vector3d innovation = observation_vector - (observation_model * priori_state_estimate);
 
 	posteriori_state_estimate = priori_state_estimate + kalman_gain*innovation;
 
@@ -87,27 +75,40 @@ void Kalman::update_phase() {
 	posteriori_estimate_covariance = (I - kalman_gain*observation_model)*priori_estimate_covariance;
 }
 
-Vector3d Kalman::calc_control_vec() {
-	static Eigen::Vector3d gravity_vec = Eigen::Vector3d(0.0, 0.0, -GRAVITY_ACCEL);
-
-	Eigen::Quaterniond orient = madgwick->get_orient();
-	Eigen::Vector3d accel = mpu6050->get_accel();
-
-	Eigen::Vector3d control_vec = orient * accel + gravity_vec;
-	return control_vec;
-}
-
 void Kalman::update() {
-	Eigen::Vector3d control_vec;
-	
-	double height = bmp180->get_altitude();
-	double latitude = 0.0;
-	double longitude = 0.0;
+    static auto last_start = steady_clock::now();
+    auto now = steady_clock::now();
+    double dt = duration<double>(now - last_start).count();
+    last_start = now;
 
-	observation_vector << latitude, longitude, height;
+    if (dt <= 0.0) return;
 
-	predict_phase();
-	update_phase();
+    Eigen::Vector3d accel = mpu6050->get_accel();
+    double altitude = bmp180->get_altitude();
+    Eigen::Vector2d location = neo6m->get_location();
+
+    observation_vector << location.x(), location.y(), altitude;
+	if (!is_initialized) {
+		if (location.x() != 0.0 && altitude < 10000.0) {
+			posteriori_state_estimate(0) = location.x();
+            posteriori_state_estimate(1) = location.y();
+            posteriori_state_estimate(2) = altitude;
+		}
+		is_initialized = true;
+	}
+
+    // u = a_measured + R_transpose * G
+    Eigen::Vector3d gravity_nav(0.0, 0.0, -GRAVITY_ACCEL);
+    rotation_matrix = madgwick->get_orient().toRotationMatrix();
+    control_vector = accel + rotation_matrix.transpose() * gravity_nav;
+
+	// std::cout << accel.norm() << std::endl;
+	// std::cout << (rotation_matrix * accel).norm() << std::endl;
+	// std::cout << (rotation_matrix * accel - gravity_nav).norm() << std::endl;
+	// std::cout << std::endl;
+
+    predict_phase(dt);
+    update_phase();
 }
 
 void Kalman::print_estimate() {

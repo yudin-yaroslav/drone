@@ -31,25 +31,28 @@ Eigen::Matrix<double, 3, 4> Madgwick::calc_func_jacobian(const Eigen::Quaternion
 }
 
 void Madgwick::update() {
-	static bool initialized = false;
-	static steady_clock::time_point last_start;
-
-	auto now = steady_clock::now();
-    if (!initialized) {
-        last_start = now;
-        initialized = true;
-        return;
-    }
-
+    static auto last_start = steady_clock::now();
+    auto now = steady_clock::now();
     double dt = duration<double>(now - last_start).count();
     last_start = now;
 
+    if (dt <= 0.0) return;
+
 	Eigen::Vector3d accel = mpu6050->get_accel();
+
+	double norm_a = accel.norm();
+	double error = std::abs(norm_a - 9.81) / 9.81;
+
+	double adaptive_beta = beta;
+	if (error > 0.1) { 
+	    adaptive_beta = beta * std::exp(-error * 10);
+	}
+
 	Eigen::Vector3d gyro = mpu6050->get_gyro();
 	Eigen::Vector3d mag = ak09911c->get_flux_density();
 
-	Eigen::Quaterniond mag_q(0, mag.x(), mag.y(), mag.z());
 	Eigen::Quaterniond gyro_q(0, gyro.x(), gyro.y(), gyro.z());
+	Eigen::Quaterniond mag_q(0, mag.x(), mag.y(), mag.z());
 
 	heading = std::atan2(mag.y(), mag.x());
 
@@ -63,7 +66,7 @@ void Madgwick::update() {
 	Eigen::Quaterniond orient_dot_estimated;
 	orient_dot_estimated.coeffs() = 0.5 * (orient * gyro_q).coeffs();
 
-	Eigen::Vector4d orient_dot_total = orient_dot_estimated.coeffs() - (beta * gradient);
+	Eigen::Vector4d orient_dot_total = orient_dot_estimated.coeffs() - (adaptive_beta * gradient);
 
 	orient.coeffs() += orient_dot_total * dt;
 	orient.normalize();

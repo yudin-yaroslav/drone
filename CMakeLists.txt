@@ -9,8 +9,9 @@ add_executable(${PROJECT_NAME}
 	src/telemetry/BMP180.cpp
 	src/telemetry/MPU6050.cpp
 	src/telemetry/AK09911C.cpp
+	src/telemetry/NEO6M.cpp
 	src/filters/madgwick.cpp
-	# src/filters/kalman.cpp
+	src/filters/kalman.cpp
 	src/communication/udp.cpp
 	src/motors/pid.cpp
 	src/motors/esc.cpp

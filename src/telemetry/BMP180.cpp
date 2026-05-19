@@ -59,6 +59,11 @@ void BMP180::read_calib() {
     MD = (int16_t)((calib_data[20] << 8) | calib_data[21]);
 }
 
+bool BMP180::reset() {
+	read_calib();
+	return false;
+}
+
 void BMP180::read_raw_temperature() {
 	i2c_smbus_write_byte_data(f_dev, BMP180_CONTROL_ADDR, 0x2e);
 	std::this_thread::sleep_for(std::chrono::milliseconds(5));
@@ -127,8 +132,14 @@ const double BMP180::get_pressure() const {
 	return static_cast<double>(p.load()) / 100.0;
 }
 
-const double BMP180::get_altitude() const {
-	return 44300 * (1 - pow(get_pressure() / SEA_LEVEL_PRESSURE, 0.19));
+const double BMP180::get_altitude() {
+	double current_pressure = get_pressure();
+	
+	if (current_pressure <= 0.0) {
+		handle_error("Invalid pressure reading (0.0 or negative). Sensor uninitialized or faulty.");
+	}
+
+	return 44300 * (1 - pow(current_pressure / SEA_LEVEL_PRESSURE, 0.19));
 }
 
 void BMP180::print_calib() {

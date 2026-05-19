@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <atomic>
+#include "sensor.hpp"
 
 namespace telemetry {
 
@@ -34,13 +35,14 @@ namespace telemetry {
 
 #define SEA_LEVEL_PRESSURE 1019.3
 
-class BMP180 {
+class BMP180 : public Sensor {
 public:
 	BMP180(bool run_update_thread = true);
+	bool reset() override;
 
 	const double get_temperature() const;
 	const double get_pressure() const;
-	const double get_altitude() const;
+	const double get_altitude();
 
 	void print_calib();
 

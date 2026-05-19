@@ -1,8 +1,10 @@
 #include "BMP180.hpp"
 #include "MPU6050.hpp"
 #include "AK09911C.hpp"
+#include "NEO6M.hpp"
 #include "udp.hpp"
 #include "madgwick.hpp"
+#include "kalman.hpp"
 
 #include <thread>
 #include <iostream>
@@ -15,38 +17,89 @@ using namespace filters;
 using namespace udp;
 
 int main() {
-	// BMP180 barometer = BMP180();
 	AK09911C compass = AK09911C();
 	MPU6050 accel_gyro = MPU6050();
+	BMP180 barometer = BMP180();
+	NEO6M gps = NEO6M();
+
 	Madgwick madgwick = Madgwick(&accel_gyro, &compass, 0.1);
+	Kalman kalman = Kalman(&madgwick, &accel_gyro, &barometer, &gps);
 	UDP udp = UDP(5005);
 
-	Eigen::Quaterniond orient;
-	Eigen::Vector3d gyro, accel, flux;
+	Eigen::Quaterniond orientation;
+	
+	Eigen::Vector3d angular_velocity;
+	Eigen::Vector3d acceleration;
+	Eigen::Vector3d flux_density;
+	Eigen::Vector3d position;
+	
+	Eigen::Vector2d location;
+	
 	double heading;
+	double altitude;
+	double temperature;
+	double pressure;
 
+	std::cout << "\033[33m";
+	std::cout << "[INIT] Waiting for barometer to stabilize..." << std::endl;
+	while (true) {
+		if (barometer.get_pressure() > 0.0) {
+			std::cout << "[INIT] Barometer online. Pressure: " 
+			          << barometer.get_pressure() << " hPa" << std::endl;
+			break;
+		}
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+	}
+
+	std::cout << "[INIT] Warming up orientation filter..." << std::endl;
+	for (int i = 0; i < 200; ++i) {
+		madgwick.update();
+		std::this_thread::sleep_for(std::chrono::milliseconds(2));
+	}
+	std::cout << "[INIT] System ready. Starting real-time estimation loop." << std::endl;
+	std::cout << "\033[0m" << std::endl;
 
 	int counter = 0;
 	while (1) {
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
 		madgwick.update();
-		if (counter % 10000 == 0) {
-			orient = madgwick.get_orient();
-			gyro = accel_gyro.get_gyro();
-			accel = accel_gyro.get_accel();
+		kalman.update();
+	
+		if (counter % 100 == 0) {
+			orientation = madgwick.get_orient();
+			position = kalman.get_position();
+	
+			location = gps.get_location();
+			altitude = barometer.get_altitude();
+	
+			angular_velocity = accel_gyro.get_gyro();
+			acceleration = accel_gyro.get_accel();
+	
+			flux_density = compass.get_flux_density();
+	
 			heading = madgwick.get_heading();
-			flux = compass.get_flux_density();	
-
+			temperature = barometer.get_temperature();
+			pressure = barometer.get_pressure();
+	
 			udp.send_telemetry(
-				telemetry_field("gyro", gyro),
-				telemetry_field("accel", accel),
+				telemetry_field("orientation", orientation),
+				telemetry_field("position", position),
+	
+				telemetry_field("location", location),
+				telemetry_field("altitude", altitude),
+
+				telemetry_field("angular_velocity", angular_velocity),
+				telemetry_field("acceleration", acceleration),
+
+				telemetry_field("flux_density", flux_density),
+	
 				telemetry_field("heading", heading),
-				telemetry_field("orient", orient),
-				telemetry_field("flux", flux)
+				telemetry_field("temperature", temperature),
+				telemetry_field("pressure", pressure)
 			);
 		}
-
-		counter++;
-	}
 	
+		counter++;
+	}	
 	return 0;
 }
