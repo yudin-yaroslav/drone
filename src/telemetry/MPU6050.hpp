@@ -5,10 +5,10 @@
 
 #pragma once
 
-#include <cstdint>
-#include <atomic>
-#include <Eigen/Core>
 #include "sensor.hpp"
+#include <Eigen/Core>
+#include <atomic>
+#include <cstdint>
 
 #define GRAVITY_ACCEL 9.80665
 
@@ -55,43 +55,44 @@ namespace telemetry {
 //	3	+/- 16g
 
 #if MPU6050_GYRO_RANGE == 1
-	#define MPU6050_GYRO_SENS 65.5
-	#define MPU6050_GYRO_CONFIG 0b00001000
+#define MPU6050_GYRO_SENS 65.5
+#define MPU6050_GYRO_CONFIG 0b00001000
 #elif MPU6050_GYRO_RANGE == 2
-	#define MPU6050_GYRO_SENS 32.8
-	#define MPU6050_GYRO_CONFIG 0b00010000
+#define MPU6050_GYRO_SENS 32.8
+#define MPU6050_GYRO_CONFIG 0b00010000
 #elif MPU6050_GYRO_RANGE == 3
-	#define MPU6050_GYRO_SENS 16.4
-	#define MPU6050_GYRO_CONFIG 0b00011000
+#define MPU6050_GYRO_SENS 16.4
+#define MPU6050_GYRO_CONFIG 0b00011000
 #else
-	#define MPU6050_GYRO_SENS 131.0
-	#define MPU6050_GYRO_CONFIG 0b00000000
+#define MPU6050_GYRO_SENS 131.0
+#define MPU6050_GYRO_CONFIG 0b00000000
 #endif
 #undef MPU6050_GYRO_RANGE
 
 #if MPU6050_ACCEL_RANGE == 1
-	#define MPU6050_ACCEL_SENS 8192.0
-	#define MPU6050_ACCEL_CONFIG 0b00001000
+#define MPU6050_ACCEL_SENS 8192.0
+#define MPU6050_ACCEL_CONFIG 0b00001000
 #elif MPU6050_ACCEL_RANGE == 2
-	#define MPU6050_ACCEL_SENS 4096.0
-	#define MPU6050_ACCEL_CONFIG 0b00010000
+#define MPU6050_ACCEL_SENS 4096.0
+#define MPU6050_ACCEL_CONFIG 0b00010000
 #elif MPU6050_ACCEL_RANGE == 3
-	#define MPU6050_ACCEL_SENS 2048.0
-	#define MPU6050_ACCEL_CONFIG 0b00011000
+#define MPU6050_ACCEL_SENS 2048.0
+#define MPU6050_ACCEL_CONFIG 0b00011000
 #else
-	#define MPU6050_ACCEL_SENS 16384.0
-	#define MPU6050_ACCEL_CONFIG 0b00000000
+#define MPU6050_ACCEL_SENS 16384.0
+#define MPU6050_ACCEL_CONFIG 0b00000000
 #endif
 #undef MPU6050_ACCEL_RANGE
 
 class MPU6050 : public Sensor {
-public:
+  public:
 	MPU6050(bool calibrate = false, bool run_update_thread = true);
 	bool reset() override;
 
 	const Eigen::Vector3d get_accel() const;
 	const Eigen::Vector3d get_gyro() const;
-private:
+
+  private:
 	void set_config();
 
 	void read_raw_accel();
@@ -119,10 +120,10 @@ private:
 	float ax_off = 0.0f;
 	float ay_off = 0.0f;
 	float az_off = 0.0f;
-	
+
 	float gx_off = 0.0f;
 	float gy_off = 0.0f;
 	float gz_off = 0.0f;
 };
 
-}
+} // namespace telemetry

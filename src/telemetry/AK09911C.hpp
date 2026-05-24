@@ -3,13 +3,13 @@
 // See the datasheet:
 // https://www.allelcoelec.com/datasheets.b7/AK09911C.pdf?srsltid=AfmBOopB7wUiz_fYuzZHQEyx_0QNx4thF6Imxj84beRCzpXRru6FTRlx
 //
-//BUG: completely unstable compass readings
+// BUG: completely unstable compass readings
 
 #pragma once
 
-#include <cstdint>
-#include <atomic>
 #include <Eigen/Core>
+#include <atomic>
+#include <cstdint>
 #include <sensor.hpp>
 
 // I2C address
@@ -43,20 +43,21 @@
 // Modes
 #define AK09911C_MODE_POWER_DOWN 0x00
 #define AK09911C_MODE_SINGLE_MEAS 0x01
-#define AK09911C_MODE_CONT_10HZ   0x02
-#define AK09911C_MODE_CONT_20HZ   0x04
-#define AK09911C_MODE_CONT_50HZ   0x06
-#define AK09911C_MODE_CONT_100HZ  0x08
+#define AK09911C_MODE_CONT_10HZ 0x02
+#define AK09911C_MODE_CONT_20HZ 0x04
+#define AK09911C_MODE_CONT_50HZ 0x06
+#define AK09911C_MODE_CONT_100HZ 0x08
 
 namespace telemetry {
 
 class AK09911C : public Sensor {
-public:
+  public:
 	AK09911C(bool run_update_thread = true);
 	bool reset() override;
 
 	const Eigen::Vector3d get_flux_density() const;
-private:
+
+  private:
 	bool read_flux_density();
 
 	void read_calib();
@@ -66,13 +67,13 @@ private:
 
 	uint8_t raw_buf[6];
 
-    Eigen::Matrix3d calib_A = Eigen::Matrix3d::Identity();
-    Eigen::Vector3d calib_B = Eigen::Vector3d::Zero();
+	Eigen::Matrix3d calib_A = Eigen::Matrix3d::Identity();
+	Eigen::Vector3d calib_B = Eigen::Vector3d::Zero();
 
 	std::atomic<double> x{0}, y{0}, z{0};
-	
+
 	bool flux_initialized = false;
 	Eigen::Vector3d flux_density;
 };
 
-}
+} // namespace telemetry

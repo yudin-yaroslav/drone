@@ -5,9 +5,9 @@
 
 #pragma once
 
-#include <cstdint>
-#include <atomic>
 #include "sensor.hpp"
+#include <atomic>
+#include <cstdint>
 
 namespace telemetry {
 
@@ -36,7 +36,7 @@ namespace telemetry {
 #define SEA_LEVEL_PRESSURE 1019.3
 
 class BMP180 : public Sensor {
-public:
+  public:
 	BMP180(bool run_update_thread = true);
 	bool reset() override;
 
@@ -46,7 +46,7 @@ public:
 
 	void print_calib();
 
-private:
+  private:
 	void read_calib();
 
 	void read_raw_temperature();
@@ -64,17 +64,17 @@ private:
 
 	uint32_t MSB, LSB, XLSB;
 	uint32_t UT, UP;
-	
-	int16_t  AC1, AC2, AC3;
+
+	int16_t AC1, AC2, AC3;
 	uint16_t AC4, AC5, AC6;
-	int16_t  B1, B2;
-	int16_t  MB, MC, MD;
-	
-	int32_t  X1, X2, X3;
-	int32_t  B3, B5, B6;
+	int16_t B1, B2;
+	int16_t MB, MC, MD;
+
+	int32_t X1, X2, X3;
+	int32_t B3, B5, B6;
 	uint32_t B4, B7;
-	
+
 	std::atomic<long> T{0}, p{0};
 };
 
-}
+} // namespace telemetry

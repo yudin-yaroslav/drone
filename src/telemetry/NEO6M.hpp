@@ -1,19 +1,20 @@
 #pragma once
 
-#include <atomic>
-#include <Eigen/Core>
 #include "sensor.hpp"
+#include <Eigen/Core>
+#include <atomic>
 #include <random>
 
 namespace telemetry {
 
 class NEO6M : public Sensor {
-public:
+  public:
 	NEO6M(bool run_update_thread = true);
 	bool reset() override;
 
 	const Eigen::Vector2d get_location() const;
-private:
+
+  private:
 	void update();
 
 	// TODO: implement real gps data
@@ -24,4 +25,4 @@ private:
 	std::atomic<double> x{0.0}, y{0.0};
 };
 
-}
+} // namespace telemetry
