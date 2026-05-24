@@ -1,3 +1,7 @@
+// TODO: servos negative feedback
+// TODO: kalman position
+// TODO: incorporate altitude into optical flow position estimation
+
 #include "AK09911C.hpp"
 #include "BMP180.hpp"
 #include "MPU6050.hpp"
@@ -26,7 +30,7 @@ int main() {
 		// NEO6M gps = NEO6M();
 
 		Madgwick madgwick = Madgwick(&accel_gyro, &compass, 0.1);
-		OpticalFlowTracker optical_flow = OpticalFlowTracker(&madgwick, false);
+		OpticalFlowTracker optical_flow = OpticalFlowTracker(&madgwick, true);
 		Kalman kalman = Kalman(&madgwick, &accel_gyro, &barometer, &optical_flow);
 
 		UDP udp = UDP(5005);

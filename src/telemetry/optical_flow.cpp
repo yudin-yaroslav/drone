@@ -1,16 +1,60 @@
+#include <iostream>
 #include "optical_flow.hpp"
 #include <algorithm>
 #include <thread>
+#include <chrono>
+#include <filesystem>
+#include <iomanip>
+#include <sstream>
+#include <ctime>
 
 namespace telemetry {
+
+static std::string get_session_directory() {
+	static const std::string session_dir = [] {
+		auto now = std::chrono::system_clock::now();
+		std::time_t t = std::chrono::system_clock::to_time_t(now);
+
+		std::tm tm{};
+		localtime_r(&t, &tm);
+
+		std::ostringstream oss;
+		oss << "images/"
+			<< std::put_time(&tm, "%Y-%m-%d_%H-%M-%S");
+
+		std::filesystem::create_directories(oss.str());
+		return oss.str();
+	}();
+
+	return session_dir;
+}
+
+static std::string make_timestamp_filename() {
+	std::string dir = get_session_directory();
+
+	int index = 1;
+	while (std::filesystem::exists(
+		dir + "/" + std::to_string(index) + ".png")) {
+		++index;
+	}
+
+	return dir + "/" + std::to_string(index) + ".png";
+}
 
 OpticalFlowTracker::OpticalFlowTracker(filters::Madgwick *madgwick, bool enable_visualization, int src, bool run_update_thread)
 	: enable_visualization(enable_visualization), camera_source(src), madgwick(madgwick) {
 	log_name = "OpticalFlowTracker";
 
-	if (!cap.open(src)) {
-		handle_error("Could not open video source");
-	}
+	std::string pipeline = 
+		"libcamerasrc ! "
+    "video/x-raw,width=640,height=480,framerate=30/1,format=NV12 ! "
+    "videoconvert ! "
+    "video/x-raw,format=BGR ! "
+    "appsink drop=true sync=false";
+		
+		if (!cap.open(pipeline, cv::CAP_GSTREAMER)) {
+			handle_error("Could not open the camera");
+		}
 
 	set_config();
 
@@ -42,7 +86,7 @@ void OpticalFlowTracker::set_config() {
 	block_size = 7;
 	win_size = cv::Size(15, 15);
 
-	position_scale = 1.0f;
+	position_scale = 0.1f;
 }
 
 bool OpticalFlowTracker::reset() {
@@ -114,7 +158,6 @@ void OpticalFlowTracker::calculate_position(const std::vector<cv::Point2f> &old_
 			dy_vectors.push_back(new_pts[i].y - expected.y);
 		}
 	}
-
 	if (!dx_vectors.empty()) {
 		std::sort(dx_vectors.begin(), dx_vectors.end());
 		std::sort(dy_vectors.begin(), dy_vectors.end());
@@ -139,8 +182,8 @@ void OpticalFlowTracker::calculate_position(const std::vector<cv::Point2f> &old_
 		float world_dx = camera_dx * cos(yaw) - camera_dy * sin(yaw);
 		float world_dy = camera_dx * sin(yaw) + camera_dy * cos(yaw);
 
-		pos_x = pos_x + median_dx * position_scale;
-		pos_y = pos_y + median_dy * position_scale;
+		pos_x = pos_x - world_dx;
+		pos_y = pos_y - world_dy;
 	}
 }
 
@@ -156,10 +199,13 @@ bool OpticalFlowTracker::capture_frame(cv::Mat &frame, cv::Mat &gray) {
 	return true;
 }
 
-void OpticalFlowTracker::initialize_tracking(const cv::Mat &gray) {
+void OpticalFlowTracker::initialize_tracking(const cv::Mat &gray, const cv::Mat &frame) {
 	cv::goodFeaturesToTrack(gray, prev_pts, max_corners, quality_level, min_distance, cv::Mat(), block_size);
 
 	prev_gray = gray.clone();
+
+	std::lock_guard<std::mutex> lock(frame_mutex);
+	current_frame = frame.clone();
 }
 
 void OpticalFlowTracker::process_optical_flow(cv::Mat &frame, const cv::Mat &gray) {
@@ -185,6 +231,7 @@ void OpticalFlowTracker::process_optical_flow(cv::Mat &frame, const cv::Mat &gra
 		draw_tracking(frame, prev_pts, next_pts, status);
 	}
 
+	std::cout << good_new.size() << std::endl;
 	if (good_new.size() < 20) {
 		cv::goodFeaturesToTrack(gray, good_new, max_corners, quality_level, min_distance, cv::Mat(), block_size);
 	}
@@ -199,6 +246,10 @@ void OpticalFlowTracker::process_optical_flow(cv::Mat &frame, const cv::Mat &gra
 void OpticalFlowTracker::update() {
 	cv::Mat frame, gray;
 
+	std::filesystem::create_directories("images");
+
+	auto last_save = std::chrono::steady_clock::now();
+
 	while (true) {
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));
 
@@ -207,11 +258,26 @@ void OpticalFlowTracker::update() {
 		}
 
 		if (prev_pts.empty()) {
-			initialize_tracking(gray);
+			initialize_tracking(gray, frame);
 			continue;
 		}
 
 		process_optical_flow(frame, gray);
+
+		auto now = std::chrono::steady_clock::now();
+		if (now - last_save >= std::chrono::seconds(5)) {
+			cv::Mat to_save;
+			{
+				std::lock_guard<std::mutex> lock(frame_mutex);
+				to_save = current_frame.clone();
+			}
+
+			if (!to_save.empty()) {
+				cv::imwrite(make_timestamp_filename(), to_save);
+			}
+
+			last_save = now;
+		}
 	}
 }
 

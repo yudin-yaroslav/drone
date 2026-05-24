@@ -29,7 +29,7 @@ class OpticalFlowTracker : Sensor {
 	void update();
 
 	bool capture_frame(cv::Mat &frame, cv::Mat &gray);
-	void initialize_tracking(const cv::Mat &gray);
+	void initialize_tracking(const cv::Mat &gray, const cv::Mat &frame);
 	void process_optical_flow(cv::Mat &frame, const cv::Mat &gray);
 
 	void draw_tracking(cv::Mat &frame, const std::vector<cv::Point2f> &old_pts, const std::vector<cv::Point2f> &new_pts,
