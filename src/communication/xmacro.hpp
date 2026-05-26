@@ -1,0 +1,72 @@
+#include <Eigen/Dense>
+
+namespace communication {
+
+#define STATE_FIELDS(X)                                                                                                          \
+	X(double, time, 0.0)                                                                                                         \
+	X(Eigen::Quaterniond, orientation, Eigen::Quaterniond::Identity())                                                           \
+	X(Eigen::Vector3d, position, Eigen::Vector3d::Zero())                                                                        \
+	X(Eigen::Vector2d, location_gps, Eigen::Vector2d::Zero())                                                                    \
+	X(Eigen::Vector2d, location_optical, Eigen::Vector2d::Zero())                                                                \
+	X(double, altitude_barometer, 0.0)                                                                                           \
+	X(Eigen::Vector3d, angular_velocity_gyro, Eigen::Vector3d::Zero())                                                           \
+	X(Eigen::Vector3d, acceleration_accel, Eigen::Vector3d::Zero())                                                              \
+	X(Eigen::Vector3d, flux_density_compass, Eigen::Vector3d::Zero())                                                            \
+	X(double, heading_compass, 0.0)                                                                                              \
+	X(double, temperature, 0.0)                                                                                                  \
+	X(double, pressure, 0.0)
+
+struct State {
+#define X(type, name, init) type name = init;
+	STATE_FIELDS(X)
+#undef X
+};
+
+inline void append_value(std::string &out, const Eigen::Vector3d &v) {
+	char buf[128];
+	int n = std::snprintf(buf, sizeof(buf), "[%.6f, %.6f, %.6f]", v.x(), v.y(), v.z());
+	if (n < 0 || n >= static_cast<int>(sizeof(buf)))
+		throw std::runtime_error("Format error");
+	out.append(buf, n);
+}
+
+inline void append_value(std::string &out, const Eigen::Vector2d &v) {
+	char buf[128];
+	int n = std::snprintf(buf, sizeof(buf), "[%.6f, %.6f]", v.x(), v.y());
+	if (n < 0 || n >= static_cast<int>(sizeof(buf)))
+		throw std::runtime_error("Format error");
+	out.append(buf, n);
+}
+
+inline void append_value(std::string &out, const Eigen::Quaterniond &q) {
+	char buf[128];
+	int n = std::snprintf(buf, sizeof(buf), "[%.6f, %.6f, %.6f, %.6f]", q.w(), q.x(), q.y(), q.z());
+	if (n < 0 || n >= static_cast<int>(sizeof(buf)))
+		throw std::runtime_error("Format error");
+	out.append(buf, n);
+}
+
+template <class T, std::enable_if_t<std::is_arithmetic_v<T>, int> = 0> void append_value(std::string &out, T value) {
+	out += std::to_string(value);
+}
+
+inline std::string serialize_to_json(const State &state) {
+	std::string out;
+	out.reserve(512);
+
+	bool first = true;
+#define X_JSON(type, name, init)                                                                                                 \
+	if (!first)                                                                                                                  \
+		out += ",";                                                                                                              \
+	first = false;                                                                                                               \
+	out += "\"" #name "\":";                                                                                                     \
+	append_value(out, state.name);
+
+	STATE_FIELDS(X_JSON)
+#undef X_JSON
+
+	out += "}";
+	return out;
+}
+
+} // namespace communication

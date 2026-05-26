@@ -1,35 +1,33 @@
 #include "udp.hpp"
-#include <iostream>
+#include <stdexcept>
+#include <unistd.h>
 
-using namespace std::chrono;
+namespace communication {
 
-namespace udp {
-
-UDP::UDP(uint16_t port) {
+UDPClient::UDPClient(const char *ip_addr, uint16_t port) {
 	sock = socket(AF_INET, SOCK_DGRAM, 0);
 	if (sock < 0) {
-		perror("socket");
+		throw std::runtime_error("Socket creation failed");
 		return;
 	}
 
 	addr = {};
 	addr.sin_family = AF_INET;
 	addr.sin_port = htons(port);
-	inet_pton(AF_INET, "239.255.0.1", &addr.sin_addr);
+	inet_pton(AF_INET, ip_addr, &addr.sin_addr);
 }
 
-void UDP::send(const char* text, size_t len) {
-	if (sock < 0 || text == nullptr || len == 0)
+UDPClient::~UDPClient() {
+	if (sock >= 0) {
+		close(sock);
+	}
+}
+
+void UDPClient::send(const void *data, size_t len) {
+	if (sock < 0 || data == nullptr || len == 0)
 		return;
 
-    const ssize_t sent = ::sendto(sock, text, len, 0,
-                                  (sockaddr*)&addr, sizeof(addr));
-	std::cout << text << std::endl;
-
-    if (sent < 0) {
-        perror("sendto");
-		return;
-    }
+	sendto(sock, data, len, 0, (sockaddr *)&addr, sizeof(addr));
 }
 
-}
+} // namespace communication

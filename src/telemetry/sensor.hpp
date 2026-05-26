@@ -6,6 +6,7 @@
 
 // NOTE: is log_name touched by many threads?
 // TODO: make log_name a virtual method
+// TODO: make it universal(not sensor only)
 
 namespace telemetry {
 

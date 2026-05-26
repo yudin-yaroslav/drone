@@ -9,7 +9,7 @@ namespace telemetry {
 
 class OpticalFlowTracker : Sensor {
   public:
-	OpticalFlowTracker(filters::Madgwick *madgwick, bool enable_visualization = true, int src = 0, bool run_update_thread = true);
+	OpticalFlowTracker(filters::Madgwick *madgwick, bool is_rpi, bool run_update_thread = true);
 
 	bool reset() override;
 
@@ -47,7 +47,6 @@ class OpticalFlowTracker : Sensor {
 
 	cv::Mat current_frame;
 
-	int camera_source;
 	std::mutex frame_mutex;
 
 	int max_corners;
@@ -62,7 +61,9 @@ class OpticalFlowTracker : Sensor {
 
 	double previous_yaw = 0.0;
 	bool yaw_initialized = false;
-	bool enable_visualization;
+	bool is_rpi;
+
+	std::string pipeline;
 };
 
 } // namespace telemetry

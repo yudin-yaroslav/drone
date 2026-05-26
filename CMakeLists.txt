@@ -7,6 +7,26 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+
+find_package(Eigen3 REQUIRED)
+find_package(OpenCV REQUIRED)
+
+find_path(RF24_INCLUDE_DIR 
+    NAMES RF24.h
+    PATH_SUFFIXES RF24
+    PATHS 
+        /usr/include
+        /usr/local/include
+)
+
+find_library(RF24_LIBRARY 
+    NAMES rf24
+    PATHS 
+        /usr/lib
+        /usr/local/lib
+)
+
+
 add_executable(${PROJECT_NAME}
 	src/telemetry/sensor.cpp
 	src/telemetry/BMP180.cpp
@@ -17,6 +37,7 @@ add_executable(${PROJECT_NAME}
 	src/filters/madgwick.cpp
 	src/filters/kalman.cpp
 	src/communication/udp.cpp
+	src/communication/radio.cpp
 	src/motors/pid.cpp
 	src/motors/esc.cpp
     src/main.cpp
@@ -29,14 +50,13 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 	src/telemetry
 	src/motors
 	${OpenCV_INCLUDE_DIRS}
+	${RF24_INCLUDE_DIR}
 )
-
-find_package(Eigen3 REQUIRED)
-find_package(OpenCV REQUIRED)
 
 target_link_libraries(${PROJECT_NAME}
 	i2c
 	${OpenCV_LIBS}
+	${RF24_LIBRARY}
 	Eigen3::Eigen
 )
 

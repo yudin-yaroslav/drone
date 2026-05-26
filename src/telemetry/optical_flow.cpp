@@ -1,12 +1,12 @@
-#include <iostream>
 #include "optical_flow.hpp"
 #include <algorithm>
-#include <thread>
 #include <chrono>
+#include <ctime>
 #include <filesystem>
 #include <iomanip>
+#include <iostream>
 #include <sstream>
-#include <ctime>
+#include <thread>
 
 namespace telemetry {
 
@@ -19,8 +19,7 @@ static std::string get_session_directory() {
 		localtime_r(&t, &tm);
 
 		std::ostringstream oss;
-		oss << "images/"
-			<< std::put_time(&tm, "%Y-%m-%d_%H-%M-%S");
+		oss << "images/" << std::put_time(&tm, "%Y-%m-%d_%H-%M-%S");
 
 		std::filesystem::create_directories(oss.str());
 		return oss.str();
@@ -33,28 +32,34 @@ static std::string make_timestamp_filename() {
 	std::string dir = get_session_directory();
 
 	int index = 1;
-	while (std::filesystem::exists(
-		dir + "/" + std::to_string(index) + ".png")) {
+	while (std::filesystem::exists(dir + "/" + std::to_string(index) + ".png")) {
 		++index;
 	}
 
 	return dir + "/" + std::to_string(index) + ".png";
 }
 
-OpticalFlowTracker::OpticalFlowTracker(filters::Madgwick *madgwick, bool enable_visualization, int src, bool run_update_thread)
-	: enable_visualization(enable_visualization), camera_source(src), madgwick(madgwick) {
+OpticalFlowTracker::OpticalFlowTracker(filters::Madgwick *madgwick, bool is_rpi, bool run_update_thread)
+	: is_rpi(is_rpi), madgwick(madgwick) {
 	log_name = "OpticalFlowTracker";
 
-	std::string pipeline = 
-		"libcamerasrc ! "
-    "video/x-raw,width=640,height=480,framerate=30/1,format=NV12 ! "
-    "videoconvert ! "
-    "video/x-raw,format=BGR ! "
-    "appsink drop=true sync=false";
-		
-		if (!cap.open(pipeline, cv::CAP_GSTREAMER)) {
-			handle_error("Could not open the camera");
-		}
+	if (is_rpi) {
+		pipeline = "libcamerasrc ! "
+				   "video/x-raw,width=640,height=480,framerate=30/1,format=NV12 ! "
+				   "videoconvert ! "
+				   "video/x-raw,format=BGR ! "
+				   "appsink drop=true sync=false";
+	} else {
+		pipeline = "v4l2src device=/dev/video0 ! "
+				   "video/x-raw,width=640,height=480,framerate=30/1 ! "
+				   "videoconvert ! "
+				   "video/x-raw,format=BGR ! "
+				   "appsink drop=true sync=false";
+	}
+
+	if (!cap.open(pipeline, cv::CAP_GSTREAMER)) {
+		handle_error("Could not open the camera");
+	}
 
 	set_config();
 
@@ -91,7 +96,7 @@ void OpticalFlowTracker::set_config() {
 
 bool OpticalFlowTracker::reset() {
 	if (!cap.isOpened()) {
-		if (!cap.open(camera_source)) {
+		if (!cap.open(pipeline, cv::CAP_GSTREAMER)) {
 			handle_error("Unable to reopen camera device.");
 			return false;
 		}
@@ -119,13 +124,11 @@ void OpticalFlowTracker::draw_tracking(cv::Mat &frame, const std::vector<cv::Poi
 
 void OpticalFlowTracker::calculate_position(const std::vector<cv::Point2f> &old_pts, const std::vector<cv::Point2f> &new_pts,
 											const std::vector<uchar> &status) {
-	std::vector<float> dx_vectors;
-	std::vector<float> dy_vectors;
+	if (old_pts.empty() || new_pts.empty() || status.empty()) {
+		return;
+	}
 
-	dx_vectors.reserve(old_pts.size());
-	dy_vectors.reserve(old_pts.size());
-
-	double yaw = madgwick->get_heading();
+	const double yaw = (madgwick != nullptr) ? madgwick->get_heading() : 0.0;
 
 	if (!yaw_initialized) {
 		previous_yaw = yaw;
@@ -143,48 +146,63 @@ void OpticalFlowTracker::calculate_position(const std::vector<cv::Point2f> &old_
 	}
 
 	const cv::Point2f center(current_frame.cols * 0.5f, current_frame.rows * 0.5f);
-	const float c = std::cos(delta_yaw);
-	const float s = std::sin(delta_yaw);
 
-	for (size_t i = 0; i < old_pts.size(); i++) {
-		if (status[i] == 1) {
-			cv::Point2f p = old_pts[i] - center;
+	const double c = std::cos(static_cast<double>(delta_yaw));
+	const double s = std::sin(static_cast<double>(delta_yaw));
 
-			cv::Point2f p_rot(p.x * c - p.y * s, p.x * s + p.y * c);
+	std::vector<double> dx_vectors;
+	std::vector<double> dy_vectors;
+	dx_vectors.reserve(old_pts.size());
+	dy_vectors.reserve(old_pts.size());
 
-			cv::Point2f expected = p_rot + center;
+	const size_t n = std::min({old_pts.size(), new_pts.size(), status.size()});
 
-			dx_vectors.push_back(new_pts[i].x - expected.x);
-			dy_vectors.push_back(new_pts[i].y - expected.y);
-		}
-	}
-	if (!dx_vectors.empty()) {
-		std::sort(dx_vectors.begin(), dx_vectors.end());
-		std::sort(dy_vectors.begin(), dy_vectors.end());
-
-		size_t n = dx_vectors.size();
-		float median_dx = 0.0f;
-		float median_dy = 0.0f;
-
-		if (n % 2 == 0) {
-			median_dx = (dx_vectors[n / 2 - 1] + dx_vectors[n / 2]) / 2.0f;
-			median_dy = (dy_vectors[n / 2 - 1] + dy_vectors[n / 2]) / 2.0f;
-		} else {
-			median_dx = dx_vectors[n / 2];
-			median_dy = dy_vectors[n / 2];
+	for (size_t i = 0; i < n; ++i) {
+		if (!status[i]) {
+			continue;
 		}
 
-		float camera_dx = median_dx * position_scale;
-		float camera_dy = median_dy * position_scale;
+		const cv::Point2f p = old_pts[i] - center;
+		const cv::Point2f p_rot(p.x * c - p.y * s, p.x * s + p.y * c);
 
-		float yaw = madgwick->get_heading();
+		const cv::Point2f expected = p_rot + center;
 
-		float world_dx = camera_dx * cos(yaw) - camera_dy * sin(yaw);
-		float world_dy = camera_dx * sin(yaw) + camera_dy * cos(yaw);
-
-		pos_x = pos_x - world_dx;
-		pos_y = pos_y - world_dy;
+		dx_vectors.push_back(new_pts[i].x - expected.x);
+		dy_vectors.push_back(new_pts[i].y - expected.y);
 	}
+
+	if (dx_vectors.empty()) {
+		return;
+	}
+
+	std::sort(dx_vectors.begin(), dx_vectors.end());
+	std::sort(dy_vectors.begin(), dy_vectors.end());
+
+	const size_t m = dx_vectors.size();
+
+	double median_dx = 0.0f;
+	double median_dy = 0.0f;
+
+	if (m % 2 == 0) {
+		median_dx = (dx_vectors[m / 2 - 1] + dx_vectors[m / 2]) * 0.5f;
+		median_dy = (dy_vectors[m / 2 - 1] + dy_vectors[m / 2]) * 0.5f;
+	} else {
+		median_dx = dx_vectors[m / 2];
+		median_dy = dy_vectors[m / 2];
+	}
+
+	const double camera_dx = median_dx * position_scale;
+	const double camera_dy = median_dy * position_scale;
+
+	const double heading = (madgwick != nullptr) ? madgwick->get_heading() : 0.0;
+	const double ch = std::cos(static_cast<double>(heading));
+	const double sh = std::sin(static_cast<double>(heading));
+
+	const double world_dx = camera_dx * ch - camera_dy * sh;
+	const double world_dy = camera_dx * sh + camera_dy * ch;
+
+	pos_x -= world_dx;
+	pos_y -= world_dy;
 }
 
 bool OpticalFlowTracker::capture_frame(cv::Mat &frame, cv::Mat &gray) {
@@ -227,11 +245,8 @@ void OpticalFlowTracker::process_optical_flow(cv::Mat &frame, const cv::Mat &gra
 		good_new.push_back(next_pts[i]);
 	}
 
-	if (enable_visualization) {
-		draw_tracking(frame, prev_pts, next_pts, status);
-	}
+	draw_tracking(frame, prev_pts, next_pts, status);
 
-	std::cout << good_new.size() << std::endl;
 	if (good_new.size() < 20) {
 		cv::goodFeaturesToTrack(gray, good_new, max_corners, quality_level, min_distance, cv::Mat(), block_size);
 	}
