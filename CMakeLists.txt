@@ -7,9 +7,9 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-
 find_package(Eigen3 REQUIRED)
 find_package(OpenCV REQUIRED)
+find_package(PiPCA9685 REQUIRED)
 
 find_path(RF24_INCLUDE_DIR 
     NAMES RF24.h
@@ -26,7 +26,6 @@ find_library(RF24_LIBRARY
         /usr/local/lib
 )
 
-
 add_executable(${PROJECT_NAME}
 	src/telemetry/sensor.cpp
 	src/telemetry/BMP180.cpp
@@ -38,8 +37,8 @@ add_executable(${PROJECT_NAME}
 	src/filters/kalman.cpp
 	src/communication/udp.cpp
 	src/communication/radio.cpp
-	src/motors/pid.cpp
-	src/motors/esc.cpp
+	src/motors/servo_manager.cpp
+	src/motors/camera_controller.cpp
     src/main.cpp
 )
 
@@ -58,5 +57,5 @@ target_link_libraries(${PROJECT_NAME}
 	${OpenCV_LIBS}
 	${RF24_LIBRARY}
 	Eigen3::Eigen
+	PiPCA9685::PiPCA9685
 )
-
