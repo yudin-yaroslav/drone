@@ -21,6 +21,6 @@ class ServoManager {
 	static constexpr double TICKS_PER_CYCLE = 4096.0;
 
 	static constexpr double US_PER_COUNT = (1e6 / FREQ) / TICKS_PER_CYCLE;
-}
+};
 
 } // namespace motors

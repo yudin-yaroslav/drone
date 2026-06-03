@@ -6,7 +6,7 @@ namespace motors {
 
 void ServoManager::set_angle(int channel, double angle) {
 	if (channel < 0 || channel > 15) {
-		throw std::runtime_error("Channel out of range (0-15)");
+		throw std::out_of_range("Channel out of range (0-15)");
 	}
 
 	angle = std::clamp(angle, 0.0, RANGE_DEG);

@@ -24,7 +24,7 @@ class Madgwick {
 
 	const double beta;
 
-	Eigen::Quaterniond orient{1.0, 0.0, 0.0, 0.0};
+	Eigen::Quaterniond orient{0.0, 1.0, 0.0, 0.0};
 	double heading = 0.0;
 };
 

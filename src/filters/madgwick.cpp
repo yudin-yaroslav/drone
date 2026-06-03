@@ -1,9 +1,15 @@
 // Madgwick filter
 //
 // https://pear.wpi.edu/img/teaching/rbe595/fall2023/studentoutputs/p1a/huangsiyuan.pdf
+//
+// Conventions:
+//   - BODY frame: MPU6050 axes.
+//   - WORLD frame: right-handed frame with gravity reference along +Z.
+//   orient = q_bw, a unit quaternion that rotates BODY/SENSOR vectors into WORLD vectors.
 
 #include "madgwick.hpp"
 #include <chrono>
+#include <iostream>
 
 using namespace std::chrono;
 
@@ -45,12 +51,12 @@ void Madgwick::update() {
 	}
 
 	Eigen::Vector3d gyro = mpu6050->get_gyro();
-	Eigen::Vector3d mag = ak09911c->get_flux_density();
+	// Eigen::Vector3d mag = ak09911c->get_flux_density();
 
 	Eigen::Quaterniond gyro_q(0, gyro.x(), gyro.y(), gyro.z());
-	Eigen::Quaterniond mag_q(0, mag.x(), mag.y(), mag.z());
+	// Eigen::Quaterniond mag_q(0, mag.x(), mag.y(), mag.z());
 
-	heading = std::atan2(mag.y(), mag.x());
+	// heading = std::atan2(mag.y(), mag.x());
 
 	if (accel.norm() > 0)
 		accel.normalize();

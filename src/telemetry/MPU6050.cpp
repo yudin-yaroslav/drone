@@ -185,9 +185,11 @@ void MPU6050::read_raw_gyro() {
 
 // TODO: scale calib for accel and gyro
 void MPU6050::calc_accel() {
+	std::cout << raw_x << " " << raw_y << " " << raw_z << std::endl;
 	x = (raw_x - ax_off) / MPU6050_ACCEL_SENS * GRAVITY_ACCEL;
 	y = (raw_y - ay_off) / MPU6050_ACCEL_SENS * GRAVITY_ACCEL;
 	z = (raw_z - az_off) / MPU6050_ACCEL_SENS * GRAVITY_ACCEL;
+
 }
 
 void MPU6050::calc_gyro() {
@@ -234,7 +236,7 @@ void MPU6050::calc_offsets() {
 		ax_off = sum_ax / valid_samples;
 		ay_off = sum_ay / valid_samples;
 
-		az_off = (sum_az / valid_samples) - MPU6050_ACCEL_SENS;
+		az_off = (sum_az / valid_samples) + MPU6050_ACCEL_SENS;
 
 		gx_off = sum_gx / valid_samples;
 		gy_off = sum_gy / valid_samples;

@@ -25,20 +25,20 @@ using namespace communication;
 using namespace motors;
 
 int main() {
-	AK09911C compass{};
-	MPU6050 accel_gyro{};
+	// AK09911C compass{};
+	MPU6050 accel_gyro{false};
 	BMP180 barometer{};
-	NEO6M gps{};
+	// NEO6M gps{};
 
-	Madgwick madgwick{&accel_gyro, &compass, 0.1};
-	OpticalFlowTracker optical_flow{&madgwick, true};
-	Kalman kalman{&madgwick, &accel_gyro, &barometer, &optical_flow};
+	Madgwick madgwick{&accel_gyro, nullptr, 0.5};
+	// OpticalFlowTracker optical_flow{&madgwick, true};
+	// Kalman kalman{&madgwick, &accel_gyro, &barometer, &optical_flow};
 
-	ServoManager servo_manager{};
-	CameraController camera_controller{&madgwick, &servo_manager};
+	// ServoManager servo_manager{};
+	// CameraController camera_controller{&madgwick, &servo_manager};
 
-	UDPClient udp{"239.255.0.1", 5005};
-	RadioClient radio{22, 0};
+	UDPClient udp{"100.64.115.113", 5005};
+	// RadioClient radio{22, 0};
 
 	State state;
 
@@ -65,28 +65,29 @@ int main() {
 	while (true) {
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));
 		madgwick.update();
-		kalman.update();
+		// kalman.update();
 
 		auto now = std::chrono::steady_clock::now();
 		if (now - last_send >= std::chrono::milliseconds(100)) {
 			last_send = now;
+			// camera_controller.update();
 
 			state.orientation = madgwick.get_orient();
-			state.position = kalman.get_position();
-			state.location_optical = optical_flow.get_location();
-			state.location_gps = gps.get_location();
-			state.altitude_barometer = barometer.get_altitude();
+			// state.position = kalman.get_position();
+			// state.location_optical = optical_flow.get_location();
+			// state.location_gps = gps.get_location();
+			// state.altitude_barometer = barometer.get_altitude();
 			state.angular_velocity_gyro = accel_gyro.get_gyro();
 			state.acceleration_accel = accel_gyro.get_accel();
-			state.flux_density_compass = compass.get_flux_density();
-			state.heading_compass = madgwick.get_heading();
-			state.temperature = barometer.get_temperature();
-			state.pressure = barometer.get_pressure();
+			// state.flux_density_compass = compass.get_flux_density();
+			// state.heading_compass = madgwick.get_heading();
+			// state.temperature = barometer.get_temperature();
+			// state.pressure = barometer.get_pressure();
 
 			std::string json_payload = communication::serialize_to_json(state);
 
 			udp.send(json_payload.data(), json_payload.size());
-			radio.send(json_payload.data(), json_payload.size());
+			// radio.send(json_payload.data(), json_payload.size());
 		}
 	}
 

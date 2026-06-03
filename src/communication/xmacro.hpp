@@ -54,6 +54,8 @@ inline std::string serialize_to_json(const State &state) {
 	std::string out;
 	out.reserve(512);
 
+	out += "{";
+
 	bool first = true;
 #define X_JSON(type, name, init)                                                                                                 \
 	if (!first)                                                                                                                  \
