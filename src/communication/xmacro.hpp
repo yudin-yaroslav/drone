@@ -1,4 +1,5 @@
 #include <Eigen/Dense>
+#include <iostream>
 
 namespace communication {
 
@@ -21,6 +22,18 @@ struct State {
 	STATE_FIELDS(X)
 #undef X
 };
+
+inline std::ostream &operator<<(std::ostream &os, const Eigen::Vector2d &v) { return os << "[" << v.x() << ", " << v.y() << "]"; }
+
+inline std::ostream &operator<<(std::ostream &os, const Eigen::Vector3d &v) {
+	return os << "[" << v.x() << ", " << v.y() << ", " << v.z() << "]";
+}
+
+inline void print_state(const State &state) {
+#define X(type, name, init) std::cout << #name << ": " << state.name << '\n';
+	STATE_FIELDS(X)
+#undef X
+}
 
 inline void append_value(std::string &out, const Eigen::Vector3d &v) {
 	char buf[128];

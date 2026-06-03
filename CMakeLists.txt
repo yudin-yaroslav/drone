@@ -9,7 +9,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 find_package(Eigen3 REQUIRED)
 find_package(OpenCV REQUIRED)
-find_package(PiPCA9685 REQUIRED)
+# find_package(PiPCA9685 REQUIRED)
 
 find_path(RF24_INCLUDE_DIR 
     NAMES RF24.h
@@ -26,19 +26,32 @@ find_library(RF24_LIBRARY
         /usr/local/lib
 )
 
+find_path(GPIOD_INCLUDE_DIR 
+    NAMES gpiod.hpp
+    PATHS 
+        /usr/include
+        /usr/local/include
+)
+
+find_library(GPIOD_LIBRARY 
+    NAMES gpiodcxx
+    PATHS 
+        /usr/lib
+        /usr/local/lib
+)
+
 add_executable(${PROJECT_NAME}
-	src/telemetry/sensor.cpp
-	src/telemetry/BMP180.cpp
 	src/telemetry/MPU6050.cpp
-	src/telemetry/AK09911C.cpp
-	src/telemetry/NEO6M.cpp
-	src/telemetry/optical_flow.cpp
-	src/filters/madgwick.cpp
-	src/filters/kalman.cpp
-	src/communication/udp.cpp
-	src/communication/radio.cpp
-	src/motors/servo_manager.cpp
-	src/motors/camera_controller.cpp
+	# src/telemetry/BMP180.cpp
+	# src/telemetry/AK09911C.cpp
+	#src/telemetry/NEO6M.cpp
+	# src/telemetry/optical_flow.cpp
+	# src/filters/madgwick.cpp
+	# src/filters/kalman.cpp
+	# src/communication/udp.cpp
+	# src/communication/radio.cpp
+	# src/motors/servo_manager.cpp
+	# src/motors/camera_controller.cpp
     src/main.cpp
 )
 
@@ -50,12 +63,14 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 	src/motors
 	${OpenCV_INCLUDE_DIRS}
 	${RF24_INCLUDE_DIR}
+	${GPIOD_INCLUDE_DIR}
 )
 
 target_link_libraries(${PROJECT_NAME}
 	i2c
 	${OpenCV_LIBS}
 	${RF24_LIBRARY}
+	${GPIOD_LIBRARY}
 	Eigen3::Eigen
-	PiPCA9685::PiPCA9685
+	# PiPCA9685::PiPCA9685
 )

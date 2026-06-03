@@ -5,10 +5,10 @@
 
 #pragma once
 
-#include "sensor.hpp"
-#include <Eigen/Core>
-#include <atomic>
-#include <cstdint>
+#include "utils.hpp"
+#include <gpiod.hpp>
+#include <mutex>
+#include <optional>
 
 #define GRAVITY_ACCEL 9.80665
 
@@ -84,46 +84,41 @@ namespace telemetry {
 #endif
 #undef MPU6050_ACCEL_RANGE
 
-class MPU6050 : public Sensor {
+class MPU6050 {
   public:
-	MPU6050(bool calibrate = false, bool run_update_thread = true);
-	bool reset() override;
+	MPU6050(bool mock_data = false);
 
-	const Eigen::Vector3d get_accel() const;
-	const Eigen::Vector3d get_gyro() const;
+	Vec3 get_accel() const;
+	Vec3 get_gyro() const;
+
+	void calibrate_accel();
 
   private:
-	void set_config();
+	std::optional<Eigen::Vector3i> read_raw_accel();
+	std::optional<Eigen::Vector3i> read_raw_gyro();
 
-	void read_raw_accel();
-	void read_raw_gyro();
+	Vec3 calc_accel(Vec3 raw_accel) const;
+	Vec3 calc_gyro(Vec3 raw_gyro) const;
 
-	void calc_accel();
-	void calc_gyro();
+	void loop();
 
-	void calc_offsets();
-	void write_offsets();
-	void read_offsets();
-
-	void update();
+	static constexpr std::string log_name = "MPU6050";
 
 	int f_dev;
+	bool calibrated = false;
+	bool available = false;
+	bool mock_data;
 
-	uint8_t raw_buf[6];
+	mutable std::mutex data_mutex;
+	Vec3 accel{Vec3::Zero()};
+	Vec3 gyro{Vec3::Zero()};
 
-	float raw_x, raw_y, raw_z;
-	std::atomic<double> x{0.0}, y{0.0}, z{0.0};
+	Mat3 A_accel;
+	Vec3 b_accel;
+	Vec3 c_gyro;
+	void read_calib();
 
-	float raw_roll, raw_pitch, raw_yaw;
-	std::atomic<double> roll{0.0}, pitch{0.0}, yaw{0.0};
-
-	float ax_off = 0.0f;
-	float ay_off = 0.0f;
-	float az_off = 0.0f;
-
-	float gx_off = 0.0f;
-	float gy_off = 0.0f;
-	float gz_off = 0.0f;
+	const unsigned int int_pin = 17;
 };
 
 } // namespace telemetry
