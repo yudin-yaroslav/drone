@@ -27,7 +27,7 @@ using namespace communication;
 
 int main() {
 	MPU6050 accel_gyro{!RPI_HARDWARE};
-	// accel_gyro.calibrate_accel(false, true);
+	// accel_gyro.calibrate_accel(true, false);
 
 	// AK09911C compass{};
 	// MPU6050 accel_gyro{false};
@@ -69,7 +69,7 @@ int main() {
 		// radio.send(json_payload.data(), json_payload.size());
 
 		print_state(state);
-		cout << state.acceleration_accel.norm() << endl;
+		// cout << state.acceleration_accel.norm() << endl;
 	}
 
 	return 0;

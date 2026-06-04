@@ -115,6 +115,11 @@ class EllipsoidFitter {
 			log("Need at least 9 points", LogLevel::Error, log_name);
 		}
 
+		b = std::accumulate(points.begin(), points.end(), Vec3(0.0, 0.0, 0.0),
+			[](const Vec3& a, const Vec3& b) {
+				return a + b;
+			}) / points.size();
+
 		double prev_f = objective(points);
 
 		for (int iter = 0; iter < max_iters; ++iter) {
@@ -181,12 +186,12 @@ class EllipsoidFitter {
 	static constexpr std::string log_name = "EllipsoidFitter";
 
 	static constexpr double kEps = 1e-12;
-	static constexpr int max_iters = 200;
+	static constexpr int max_iters = 500;
 	static constexpr double grad_tol = 1e-8;
 	static constexpr double obj_tol = 1e-12;
-	static constexpr int max_line_search_iters = 25;
+	static constexpr int max_line_search_iters = 50;
 	static constexpr double initial_step = 1e-3;
-	static constexpr double armijo_c = 1e-4;
+	static constexpr double armijo_c = 1e-6;
 	static constexpr double step_shrink = 0.5;
 
 	double objective(const std::vector<Vec3> &points) const { return objective(points, b, M); }
@@ -261,3 +266,27 @@ class EllipsoidFitter {
 	}
 };
 
+
+static Mat3 rotation_from_to(const Vec3& from, const Vec3& to) {
+	Vec3 f = from.normalized();
+	Vec3 t = to.normalized();
+
+	double c = f.dot(t);
+
+	if (c > 1.0 - 1e-12) {
+		return Mat3::Identity();
+	}
+
+	if (c < -1.0 + 1e-12) {
+		Vec3 axis = (std::abs(f.x()) < 0.9) ? Vec3{1.0, 0.0, 0.0} : Vec3{0.0, 1.0, 0.0};
+		axis = (axis - f * f.dot(axis)).normalized();
+		return Eigen::AngleAxisd(M_PI, axis).toRotationMatrix();
+	}
+
+	Vec3 axis = f.cross(t);
+	double s = axis.norm();
+	axis /= s;
+
+	double angle = std::atan2(s, c);
+	return Eigen::AngleAxisd(angle, axis).toRotationMatrix();
+}

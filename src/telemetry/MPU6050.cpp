@@ -178,11 +178,13 @@ std::optional<Eigen::Vector3i> MPU6050::read_raw_gyro() {
 }
 
 Vec3 MPU6050::calc_accel(Vec3 raw_accel) const {
-	if (calibrated) {
-		return A_accel * (raw_accel / MPU6050_ACCEL_SENS * GRAVITY_ACCEL) - b_accel;
-	} else {
-		return raw_accel / MPU6050_ACCEL_SENS * GRAVITY_ACCEL;
-	}
+    Vec3 scaled_raw = raw_accel / MPU6050_ACCEL_SENS * GRAVITY_ACCEL; 
+    
+    if (calibrated) {
+        return A_accel * (scaled_raw - b_accel);
+    } else {
+        return scaled_raw;
+    }
 }
 
 Vec3 MPU6050::calc_gyro(Vec3 raw_gyro) const {
@@ -330,7 +332,7 @@ void MPU6050::calibrate_accel(bool load_from_file, bool save_to_file) {
 			}
 		});
     	
-		while (points.size() < 50) {
+		while (points.size() < 20) {
 			std::this_thread::sleep_for(std::chrono::milliseconds(100));
 		
 			Vec3 point = get_accel();
@@ -360,14 +362,24 @@ void MPU6050::calibrate_accel(bool load_from_file, bool save_to_file) {
 				);
 			}
 		}
+
+		log("Awaiting final point to calibrate Z axes", LogLevel::Info, log_name);
     	
 		done.store(true);
 		input_thread.join();
 	}
 
-	for (auto const& p : points) {
-	std::cout << p.norm() << '\n';
-}
+	Vec3 z_ref_raw = points.back();
+	points.pop_back();
+
+	log(
+		fmt::format(
+			"Using last point as Z-axis reference: {:.6f}, {:.6f}, {:.6f}",
+			z_ref_raw.x(), z_ref_raw.y(), z_ref_raw.z()
+		),
+		LogLevel::Info,
+		log_name
+	);
 
 	if (save_to_file) {
 		std::ofstream file("accel_points.txt");
@@ -377,6 +389,7 @@ void MPU6050::calibrate_accel(bool load_from_file, bool save_to_file) {
 			     << p.y() << ' '
 			     << p.z() << '\n';
 		}
+		file << z_ref_raw.x() << ' ' << z_ref_raw.y() << ' ' << z_ref_raw.z() << '\n';
 	
 		log(
 			fmt::format("Saved {} points to file", points.size()),
@@ -388,29 +401,25 @@ void MPU6050::calibrate_accel(bool load_from_file, bool save_to_file) {
 	EllipsoidFitter fitter{};
 	fitter.fit(points);
 
-	cout << fitter.get_A() << endl;
-	cout << fitter.get_b() << endl;
-
-	
-	Mat3 M = fitter.get_M();
+	Mat3 A = fitter.get_A();
 	Vec3 b = fitter.get_b();
+
+	Vec3 z_ref_cal = A * (z_ref_raw - b);
+	Mat3 R = Eigen::Quaterniond::FromTwoVectors(z_ref_cal, Vec3{0.0, 0.0, -1.0}).toRotationMatrix();
+	double scalar = GRAVITY_ACCEL / z_ref_cal.norm();
+
+	Mat3 A_scaled = scalar * R * A;
+	Vec3 b_scaled = b;
 	
-	for (size_t i = 0; i < points.size(); ++i) {
-		Vec3 d = points[i] - b;
-		double q = d.dot(M * d);
-	
-		std::cout << i
-				  << "  sqrt(q)="
-				  << std::sqrt(q)
-				  << std::endl;
-	}
+	cout << A_scaled << endl;
+	cout << b_scaled << endl;
 
 	cout << "Save config? [y/n]" << endl;
 	char answer;
 	cin >> answer;
 	if (answer == 'y' || answer == 'Y') {
-		A_accel = fitter.get_A();
-		b_accel = fitter.get_b();
+		A_accel = A_scaled;
+		b_accel = b_scaled;
 		calibrated = true;
 		write_calib();
 	} else if (answer == 'n' || answer == 'N') {
