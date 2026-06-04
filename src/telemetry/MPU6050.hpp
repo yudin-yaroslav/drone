@@ -10,6 +10,8 @@
 #include <gpiod.hpp>
 #include <mutex>
 #include <optional>
+#include <utility>
+#include "AK09911C.hpp"
 
 namespace telemetry {
 
@@ -89,8 +91,10 @@ class MPU6050 {
 
 	Vec3 get_accel() const;
 	Vec3 get_gyro() const;
+	Vec2 get_tilt() const;
 
 	void calibrate_accel(bool load_from_file, bool save_to_file);
+	void attach_magnetometer(AK09911C *new_magnetometer);
 
   private:
 	std::optional<Eigen::Vector3i> read_raw_accel();
@@ -98,19 +102,23 @@ class MPU6050 {
 
 	Vec3 calc_accel(Vec3 raw_accel) const;
 	Vec3 calc_gyro(Vec3 raw_gyro) const;
+	Vec2 calc_tilt(Vec3 filtered_accel) const;
 
 	void loop();
 
 	static constexpr std::string log_name = "MPU6050";
 
+	AK09911C *magnetometer = nullptr;
+
 	int f_dev;
-	bool calibrated = false;
+	std::atomic<bool> calibrated = false;
 	bool available = false;
 	bool mock_data;
 
 	mutable std::mutex data_mutex;
 	Vec3 accel{Vec3::Zero()};
 	Vec3 gyro{Vec3::Zero()};
+	Vec2 tilt{Vec2::Zero()};
 
 	Mat3 A_accel;
 	Vec3 b_accel;

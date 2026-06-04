@@ -21,8 +21,10 @@ using std::cin, std::cout, std::endl;
 
 using Mat3 = Eigen::Matrix3d;
 using Vec3 = Eigen::Vector3d;
+using Vec2 = Eigen::Vector2d;
 
 #define GRAVITY_ACCEL 9.80665
+#define MAG_DECLINATION 0.10802
 
 enum class LogLevel { Debug, Info, Warning, Error };
 

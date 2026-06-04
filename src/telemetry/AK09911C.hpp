@@ -55,12 +55,17 @@ class AK09911C {
 	AK09911C(bool mock_data = false);
 
 	Vec3 get_flux() const;
+	double get_yaw() const;
+	
+	void set_tilt(const Vec2& new_tilt);
 
 	void calibrate_flux(bool load_from_file, bool save_to_file);
 
   private:
 	std::optional<Eigen::Vector3i> read_raw_flux();
-	Vec3 calc_flux(Vec3 flux) const;
+
+	Vec3 calc_flux(Vec3 raw_flux) const;
+	double calc_yaw(Vec3 flux) const;
 
 	void loop();
 
@@ -69,10 +74,13 @@ class AK09911C {
 	int f_dev;
 	bool calibrated = false;
 	bool available = false;
+	bool untilted = false;
 	bool mock_data;
 
 	mutable std::mutex data_mutex;
-	Eigen::Vector3d flux;
+	Vec3 flux{Vec3::Zero()};
+	Vec2 tilt{Vec2::Zero()};
+	double yaw;
 
 	Mat3 A_flux;
 	Vec3 b_flux;

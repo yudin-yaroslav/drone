@@ -44,16 +44,16 @@ find_library(GPIOD_LIBRARY
 add_executable(${PROJECT_NAME}
 	src/telemetry/MPU6050.cpp
 	src/telemetry/AK09911C.cpp
-	src/telemetry/utils.cpp
 	# src/telemetry/BMP180.cpp
 	#src/telemetry/NEO6M.cpp
 	# src/telemetry/optical_flow.cpp
-	# src/filters/madgwick.cpp
+	src/filters/madgwick.cpp
 	# src/filters/kalman.cpp
 	# src/communication/udp.cpp
 	# src/communication/radio.cpp
 	# src/motors/servo_manager.cpp
 	# src/motors/camera_controller.cpp
+	src/telemetry/utils.cpp
     src/main.cpp
 )
 

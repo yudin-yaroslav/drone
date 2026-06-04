@@ -14,11 +14,6 @@
 #include <thread>
 #include <unistd.h>
 
-extern "C" {
-#include <i2c/smbus.h>
-#include <linux/i2c-dev.h>
-}
-
 namespace telemetry {
 
 AK09911C::AK09911C(bool mock_data) : mock_data(mock_data) {
@@ -136,12 +131,39 @@ std::optional<Eigen::Vector3i> AK09911C::read_raw_flux() {
 	return Eigen::Vector3i(x, y, z);
 }
 
-Vec3 AK09911C::calc_flux(Vec3 flux) const {
+Vec3 AK09911C::calc_flux(Vec3 raw_flux) const {
 	if (calibrated) {
-		return A_flux * (flux - b_flux);
+		return A_flux * (raw_flux - b_flux);
 	} else {
-		return flux;
+		return raw_flux;
 	}
+}
+
+double AK09911C::calc_yaw(Vec3 flux) const {
+	double roll = tilt.x();
+	double pitch = tilt.y();
+
+	double mx = flux.x();
+	double my = flux.y();
+	double mz = flux.z();
+
+	double mx_h =
+		mx * std::cos(pitch) +
+		mz * std::sin(pitch);
+
+	double my_h =
+		mx * std::sin(roll) * std::sin(pitch) +
+		my * std::cos(roll) -
+		mz * std::sin(roll) * std::cos(pitch);
+
+	double yaw_mag = -std::atan2(my_h, mx_h);
+	double yaw_true = yaw_mag + MAG_DECLINATION;
+
+	yaw_true = std::fmod(yaw_true, 2.0 * std::numbers::pi);
+	if (yaw_true < 0.0)
+		yaw_true += 2.0 * std::numbers::pi;
+
+	return yaw_true;
 }
 
 void AK09911C::loop() {
@@ -185,7 +207,7 @@ void AK09911C::loop() {
 		}
 
 		std::optional<Eigen::Vector3i> raw_flux = read_raw_flux();
-		if (!read_raw_flux()) {
+		if (!raw_flux) {
 			log("Failed to read magnetic field data", LogLevel::Warning, log_name);
 			std::this_thread::sleep_for(5ms);
 			continue;
@@ -204,20 +226,44 @@ void AK09911C::loop() {
 			continue;
 		}
 
-		if (raw_flux)
-			flux = calc_flux(raw_flux->cast<double>());
-
-		available = true;
+		Vec3 new_flux = calc_flux(raw_flux->cast<double>());
+		double new_yaw = calc_yaw(new_flux);
+		
+		{
+			std::lock_guard lock(data_mutex);
+			flux = new_flux;
+			yaw = new_yaw;
+			available = true;
+		}
 	}
 }
 
 Eigen::Vector3d AK09911C::get_flux() const {
 	if (!available) {
-		log("Accelerometer data is not ready yet", LogLevel::Warning, log_name);
+		log("Magnetometer data is not ready yet", LogLevel::Warning, log_name);
 	}
 
 	std::lock_guard<std::mutex> lock(data_mutex);
 	return flux;
+}
+
+double AK09911C::get_yaw() const {
+	if (!available) {
+		log("Magnetometer data is not ready yet", LogLevel::Warning, log_name);
+	}
+	if (!untilted) {
+		log("Tilt compensation is not applied yet", LogLevel::Warning, log_name);
+	}
+
+	std::lock_guard<std::mutex> lock(data_mutex);
+	return yaw;
+}
+
+void AK09911C::set_tilt(const Vec2& new_tilt) {
+	std::lock_guard<std::mutex> lock(data_mutex);
+	// cout << new_tilt << endl;
+	tilt = new_tilt;
+	untilted = true;
 }
 
 void AK09911C::calibrate_flux(bool load_from_file, bool save_to_file) {
