@@ -7,10 +7,10 @@
 
 #pragma once
 
-#include <Eigen/Core>
+#include "utils.hpp"
 #include <atomic>
-#include <cstdint>
-#include <sensor.hpp>
+#include <mutex>
+#include <optional>
 
 // I2C address
 #define AK09911C_ADDR 0x0D
@@ -50,30 +50,34 @@
 
 namespace telemetry {
 
-class AK09911C : public Sensor {
+class AK09911C {
   public:
-	AK09911C(bool run_update_thread = true);
-	bool reset() override;
+	AK09911C(bool mock_data = false);
 
-	const Eigen::Vector3d get_flux_density() const;
+	Vec3 get_flux() const;
+
+	void calibrate_flux(bool load_from_file, bool save_to_file);
 
   private:
-	bool read_flux_density();
+	std::optional<Eigen::Vector3i> read_raw_flux();
+	Vec3 calc_flux(Vec3 flux) const;
 
-	void read_calib();
-	void update();
+	void loop();
+
+	static constexpr std::string log_name = "AK09911C";
 
 	int f_dev;
+	bool calibrated = false;
+	bool available = false;
+	bool mock_data;
 
-	uint8_t raw_buf[6];
+	mutable std::mutex data_mutex;
+	Eigen::Vector3d flux;
 
-	Eigen::Matrix3d calib_A = Eigen::Matrix3d::Identity();
-	Eigen::Vector3d calib_B = Eigen::Vector3d::Zero();
-
-	std::atomic<double> x{0}, y{0}, z{0};
-
-	bool flux_initialized = false;
-	Eigen::Vector3d flux_density;
+	Mat3 A_flux;
+	Vec3 b_flux;
+	void read_calib();
+	void write_calib();
 };
 
 } // namespace telemetry

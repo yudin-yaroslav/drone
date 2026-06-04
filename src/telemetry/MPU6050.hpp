@@ -6,10 +6,10 @@
 #pragma once
 
 #include "utils.hpp"
+#include <fmt/core.h>
 #include <gpiod.hpp>
 #include <mutex>
 #include <optional>
-#include <fmt/core.h>
 
 namespace telemetry {
 

@@ -2,9 +2,9 @@
 // TODO: kalman position
 // TODO: incorporate altitude into optical flow position estimation
 
+#include "AK09911C.hpp"
 #include "MPU6050.hpp"
 #include "xmacro.hpp"
-// #include "AK09911C.hpp"
 // #include "BMP180.hpp"
 // #include "NEO6M.hpp"
 // #include "camera_controller.hpp"
@@ -27,9 +27,11 @@ using namespace communication;
 
 int main() {
 	MPU6050 accel_gyro{!RPI_HARDWARE};
-	// accel_gyro.calibrate_accel(true, false);
+	AK09911C magnetometer{!RPI_HARDWARE};
 
-	// AK09911C compass{};
+	accel_gyro.calibrate_accel(true, false);
+	magnetometer.calibrate_flux(false, true);
+
 	// MPU6050 accel_gyro{false};
 	// BMP180 barometer{};
 	// NEO6M gps{};
@@ -58,7 +60,7 @@ int main() {
 		// state.altitude_barometer = barometer.get_altitude();
 		state.angular_velocity_gyro = accel_gyro.get_gyro();
 		state.acceleration_accel = accel_gyro.get_accel();
-		// state.flux_density_compass = compass.get_flux_density();
+		state.flux = magnetometer.get_flux();
 		// state.heading_compass = madgwick.get_heading();
 		// state.temperature = barometer.get_temperature();
 		// state.pressure = barometer.get_pressure();
@@ -69,7 +71,6 @@ int main() {
 		// radio.send(json_payload.data(), json_payload.size());
 
 		print_state(state);
-		// cout << state.acceleration_accel.norm() << endl;
 	}
 
 	return 0;

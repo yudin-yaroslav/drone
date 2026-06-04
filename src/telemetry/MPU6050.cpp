@@ -5,6 +5,7 @@
 
 #include "MPU6050.hpp"
 
+#include <cmath>
 #include <fcntl.h>
 #include <fstream>
 #include <random>
@@ -12,7 +13,6 @@
 #include <thread>
 #include <unistd.h>
 #include <vector>
-#include <cmath>
 
 namespace telemetry {
 
@@ -178,13 +178,13 @@ std::optional<Eigen::Vector3i> MPU6050::read_raw_gyro() {
 }
 
 Vec3 MPU6050::calc_accel(Vec3 raw_accel) const {
-    Vec3 scaled_raw = raw_accel / MPU6050_ACCEL_SENS * GRAVITY_ACCEL; 
-    
-    if (calibrated) {
-        return A_accel * (scaled_raw - b_accel);
-    } else {
-        return scaled_raw;
-    }
+	Vec3 scaled_raw = raw_accel / MPU6050_ACCEL_SENS * GRAVITY_ACCEL;
+
+	if (calibrated) {
+		return A_accel * (scaled_raw - b_accel);
+	} else {
+		return scaled_raw;
+	}
 }
 
 Vec3 MPU6050::calc_gyro(Vec3 raw_gyro) const {
@@ -301,24 +301,20 @@ void MPU6050::calibrate_accel(bool load_from_file, bool save_to_file) {
 	std::vector<Vec3> points;
 
 	if (load_from_file) {
-		std::ifstream file("accel_points.txt");
-	
+		std::ifstream file("MPU6050_points.txt");
+
 		double x, y, z;
-	
+
 		while (file >> x >> y >> z) {
 			points.emplace_back(x, y, z);
 		}
-	
-		log(
-			fmt::format("Loaded {} points from file", points.size()),
-			LogLevel::Info,
-			log_name
-		);
-	
+
+		log(fmt::format("Loaded {} points from file", points.size()), LogLevel::Info, log_name);
+
 	} else {
 		std::atomic<bool> save_requested{false};
 		std::atomic<bool> done{false};
-		
+
 		std::thread input_thread([&]() {
 			while (!done.load()) {
 				char c;
@@ -331,40 +327,26 @@ void MPU6050::calibrate_accel(bool load_from_file, bool save_to_file) {
 				}
 			}
 		});
-    	
+
 		while (points.size() < 20) {
 			std::this_thread::sleep_for(std::chrono::milliseconds(100));
-		
+
 			Vec3 point = get_accel();
-		
-			std::string str = fmt::format(
-				"{:.6f}, {:.6f}, {:.6f}",
-				point.x(),
-				point.y(),
-				point.z()
-			);
+
+			std::string str = fmt::format("{:.6f}, {:.6f}, {:.6f}", point.x(), point.y(), point.z());
 			log(str, LogLevel::Info, log_name);
-		
+
 			if (save_requested.exchange(false)) {
 				points.push_back(point);
-		
-				log(
-					fmt::format(
-						"Saved point {}/50: {:.6f}, {:.6f}, {:.6f}, norm={:.6f}",
-						points.size(),
-						point.x(),
-						point.y(),
-						point.z(),
-						point.norm()
-					),
-					LogLevel::Debug,
-					log_name
-				);
+
+				log(fmt::format("Saved point {}/50: {:.6f}, {:.6f}, {:.6f}, norm={:.6f}", points.size(), point.x(), point.y(),
+								point.z(), point.norm()),
+					LogLevel::Debug, log_name);
 			}
 		}
 
 		log("Awaiting final point to calibrate Z axes", LogLevel::Info, log_name);
-    	
+
 		done.store(true);
 		input_thread.join();
 	}
@@ -372,30 +354,18 @@ void MPU6050::calibrate_accel(bool load_from_file, bool save_to_file) {
 	Vec3 z_ref_raw = points.back();
 	points.pop_back();
 
-	log(
-		fmt::format(
-			"Using last point as Z-axis reference: {:.6f}, {:.6f}, {:.6f}",
-			z_ref_raw.x(), z_ref_raw.y(), z_ref_raw.z()
-		),
-		LogLevel::Info,
-		log_name
-	);
+	log(fmt::format("Using last point as Z-axis reference: {:.6f}, {:.6f}, {:.6f}", z_ref_raw.x(), z_ref_raw.y(), z_ref_raw.z()),
+		LogLevel::Info, log_name);
 
 	if (save_to_file) {
-		std::ofstream file("accel_points.txt");
-	
+		std::ofstream file("MPU6050_points.txt");
+
 		for (const auto &p : points) {
-			file << p.x() << ' '
-			     << p.y() << ' '
-			     << p.z() << '\n';
+			file << p.x() << ' ' << p.y() << ' ' << p.z() << '\n';
 		}
 		file << z_ref_raw.x() << ' ' << z_ref_raw.y() << ' ' << z_ref_raw.z() << '\n';
-	
-		log(
-			fmt::format("Saved {} points to file", points.size()),
-			LogLevel::Info,
-			log_name
-		);
+
+		log(fmt::format("Saved {} points to file", points.size()), LogLevel::Info, log_name);
 	}
 
 	EllipsoidFitter fitter{};
@@ -410,7 +380,7 @@ void MPU6050::calibrate_accel(bool load_from_file, bool save_to_file) {
 
 	Mat3 A_scaled = scalar * R * A;
 	Vec3 b_scaled = b;
-	
+
 	cout << A_scaled << endl;
 	cout << b_scaled << endl;
 

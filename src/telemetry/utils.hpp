@@ -1,10 +1,16 @@
 #pragma once
 
 #include <Eigen/Dense>
+#include <atomic>
+#include <fcntl.h>
+#include <fmt/format.h>
+#include <fstream>
 #include <iomanip>
 #include <iostream>
-#include <unistd.h>
 #include <random>
+#include <termios.h>
+#include <thread>
+#include <unistd.h>
 
 extern "C" {
 #include <i2c/smbus.h>
@@ -53,61 +59,45 @@ class EllipsoidFitter {
 	static void test_ellipsoid_fitter() {
 		std::mt19937 rng(42);
 		std::uniform_real_distribution<double> u(0.0, 1.0);
-	
+
 		const Vec3 b_true(0.3, -0.5, 0.8);
-	
+
 		Mat3 A_true;
-		A_true <<
-			1.10, 0.05, -0.02,
-			0.00, 0.95,  0.03,
-			0.00, 0.00,  1.20;
-	
-		const Mat3 M_true =
-			A_true.inverse().transpose() *
-			A_true.inverse();
-	
+		A_true << 1.10, 0.05, -0.02, 0.00, 0.95, 0.03, 0.00, 0.00, 1.20;
+
+		const Mat3 M_true = A_true.inverse().transpose() * A_true.inverse();
+
 		std::vector<Vec3> points;
 		points.reserve(1000);
-	
+
 		for (int i = 0; i < 1000; i++) {
 			double z = 2.0 * u(rng) - 1.0;
 			double phi = 2.0 * M_PI * u(rng);
-	
+
 			double r = std::sqrt(1.0 - z * z);
-	
-			Vec3 s(
-				r * std::cos(phi),
-				r * std::sin(phi),
-				z
-			);
-	
-			Vec3 p =
-				b_true +
-				GRAVITY_ACCEL *
-				A_true.inverse() * s;
-	
+
+			Vec3 s(r * std::cos(phi), r * std::sin(phi), z);
+
+			Vec3 p = b_true + GRAVITY_ACCEL * A_true.inverse() * s;
+
 			points.push_back(p);
 		}
-	
+
 		EllipsoidFitter fitter;
 		fitter.fit(points);
-	
+
 		Vec3 b_est = fitter.get_b();
 		Mat3 A_est = fitter.get_A();
-	
+
 		std::cout << "True b:\n" << b_true.transpose() << "\n\n";
 		std::cout << "Estimated b:\n" << b_est.transpose() << "\n\n";
-	
+
 		std::cout << "True A:\n" << A_true << "\n\n";
 		std::cout << "Estimated A:\n" << A_est << "\n\n";
-	
-		std::cout << "Bias error = "
-				  << (b_est - b_true).norm()
-				  << "\n";
-	
-		std::cout << "A error = "
-				  << (A_est - A_true).norm()
-				  << "\n";
+
+		std::cout << "Bias error = " << (b_est - b_true).norm() << "\n";
+
+		std::cout << "A error = " << (A_est - A_true).norm() << "\n";
 	}
 
 	void fit(const std::vector<Vec3> &points) {
@@ -116,9 +106,8 @@ class EllipsoidFitter {
 		}
 
 		b = std::accumulate(points.begin(), points.end(), Vec3(0.0, 0.0, 0.0),
-			[](const Vec3& a, const Vec3& b) {
-				return a + b;
-			}) / points.size();
+							[](const Vec3 &a, const Vec3 &b) { return a + b; }) /
+			points.size();
 
 		double prev_f = objective(points);
 
@@ -141,10 +130,10 @@ class EllipsoidFitter {
 				Vec3 b_trial = b - step * grad_b;
 				Mat3 M_trial = retract_spd(M, -step * grad_M);
 				M_trial = symmetrize(M_trial);
-				
+
 				if (M_trial.determinant() < 1e-5) {
-				    step *= step_shrink;
-				    continue; 
+					step *= step_shrink;
+					continue;
 				}
 
 				double f_trial = objective(points, b_trial, M_trial);
@@ -161,9 +150,9 @@ class EllipsoidFitter {
 			}
 
 			if (!accepted) {
-        	    log("Line search failed to find a valid step at iteration " + std::to_string(iter), LogLevel::Warning, log_name);
-        	    break;
-        	}
+				log("Line search failed to find a valid step at iteration " + std::to_string(iter), LogLevel::Warning, log_name);
+				break;
+			}
 
 			if (prev_f < obj_tol) {
 				break;
@@ -177,7 +166,8 @@ class EllipsoidFitter {
 	const Mat3 get_M() const { return M; }
 	const Mat3 get_A() const {
 		Eigen::LLT<Mat3> llt(M);
-		return llt.matrixU(); }
+		return llt.matrixU();
+	}
 
   private:
 	Vec3 b = Vec3::Zero();
@@ -201,7 +191,7 @@ class EllipsoidFitter {
 		for (const auto &p : points) {
 			Vec3 d = p - b;
 			double q = d.dot(M * d);
-			double r = q - GRAVITY_ACCEL*GRAVITY_ACCEL;
+			double r = q - GRAVITY_ACCEL * GRAVITY_ACCEL;
 			f += r * r;
 		}
 		return f;
@@ -254,7 +244,7 @@ class EllipsoidFitter {
 		for (const auto &p : points) {
 			Vec3 d = p - b;
 			double q = d.dot(M * d);
-			double r = q - GRAVITY_ACCEL*GRAVITY_ACCEL;
+			double r = q - GRAVITY_ACCEL * GRAVITY_ACCEL;
 
 			grad_b += r * (M * d);
 			grad_M += r * (d * d.transpose());
@@ -266,8 +256,7 @@ class EllipsoidFitter {
 	}
 };
 
-
-static Mat3 rotation_from_to(const Vec3& from, const Vec3& to) {
+static Mat3 rotation_from_to(const Vec3 &from, const Vec3 &to) {
 	Vec3 f = from.normalized();
 	Vec3 t = to.normalized();
 
