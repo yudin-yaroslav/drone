@@ -9,6 +9,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 find_package(Eigen3 REQUIRED)
 find_package(OpenCV REQUIRED)
+find_package(fmt REQUIRED)
 # find_package(PiPCA9685 REQUIRED)
 
 find_path(RF24_INCLUDE_DIR 
@@ -72,5 +73,6 @@ target_link_libraries(${PROJECT_NAME}
 	${RF24_LIBRARY}
 	${GPIOD_LIBRARY}
 	Eigen3::Eigen
+	fmt::fmt
 	# PiPCA9685::PiPCA9685
 )

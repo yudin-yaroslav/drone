@@ -9,8 +9,7 @@
 #include <gpiod.hpp>
 #include <mutex>
 #include <optional>
-
-#define GRAVITY_ACCEL 9.80665
+#include <fmt/core.h>
 
 namespace telemetry {
 
@@ -48,7 +47,7 @@ namespace telemetry {
 //	2	+/- 1000 degrees/second
 //	3	+/- 2000 degrees/second
 
-#define MPU6050_ACCEL_RANGE 0
+#define MPU6050_ACCEL_RANGE 1
 //	0	+/- 2g
 //	1	+/- 4g
 //	2	+/- 8g
@@ -91,7 +90,7 @@ class MPU6050 {
 	Vec3 get_accel() const;
 	Vec3 get_gyro() const;
 
-	void calibrate_accel();
+	void calibrate_accel(bool load_from_file, bool save_to_file);
 
   private:
 	std::optional<Eigen::Vector3i> read_raw_accel();
@@ -117,6 +116,7 @@ class MPU6050 {
 	Vec3 b_accel;
 	Vec3 c_gyro;
 	void read_calib();
+	void write_calib();
 
 	const unsigned int int_pin = 17;
 };

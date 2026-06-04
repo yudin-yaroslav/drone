@@ -12,6 +12,7 @@
 #include <thread>
 #include <unistd.h>
 #include <vector>
+#include <cmath>
 
 namespace telemetry {
 
@@ -92,6 +93,40 @@ void MPU6050::read_calib() {
 	}
 }
 
+void MPU6050::write_calib() {
+	std::ofstream file(log_name + ".txt");
+
+	if (!file.is_open()) {
+		log("Failed to open calibration file for writing", LogLevel::Error, log_name);
+		return;
+	}
+
+	file << std::setprecision(17);
+
+	for (int i = 0; i < 3; i++) {
+		for (int j = 0; j < 3; j++) {
+			file << A_accel(i, j) << ' ';
+		}
+		file << '\n';
+	}
+	file << '\n';
+
+	for (int i = 0; i < 3; i++) {
+		file << b_accel(i) << ' ';
+	}
+	file << '\n';
+
+	file << '\n';
+	for (int i = 0; i < 3; i++) {
+		file << c_gyro(i) << ' ';
+	}
+	file << '\n';
+
+	if (!file) {
+		log("Failed to write calibration file", LogLevel::Error, log_name);
+	}
+}
+
 std::optional<Eigen::Vector3i> MPU6050::read_raw_accel() {
 	using namespace std::chrono_literals;
 
@@ -144,7 +179,7 @@ std::optional<Eigen::Vector3i> MPU6050::read_raw_gyro() {
 
 Vec3 MPU6050::calc_accel(Vec3 raw_accel) const {
 	if (calibrated) {
-		return A_accel * (raw_accel / MPU6050_ACCEL_SENS * GRAVITY_ACCEL) + b_accel;
+		return A_accel * (raw_accel / MPU6050_ACCEL_SENS * GRAVITY_ACCEL) - b_accel;
 	} else {
 		return raw_accel / MPU6050_ACCEL_SENS * GRAVITY_ACCEL;
 	}
@@ -152,7 +187,7 @@ Vec3 MPU6050::calc_accel(Vec3 raw_accel) const {
 
 Vec3 MPU6050::calc_gyro(Vec3 raw_gyro) const {
 	if (calibrated) {
-		return raw_gyro / MPU6050_GYRO_SENS * M_PI / 180.0 + c_gyro;
+		return raw_gyro / MPU6050_GYRO_SENS * M_PI / 180.0 - c_gyro;
 	} else {
 		return raw_gyro / MPU6050_GYRO_SENS * M_PI / 180.0;
 	}
@@ -181,7 +216,7 @@ void MPU6050::loop() {
 	}
 
 	auto int_request =
-		gpiod::chip("/dev/gpiochip4")
+		gpiod::chip("/dev/gpiochip0")
 			.prepare_request()
 			.set_consumer("mpu6050_int")
 			.add_line_settings(
@@ -231,28 +266,123 @@ Vec3 MPU6050::get_gyro() const {
 	return gyro;
 }
 
-void MPU6050::calibrate_accel() {
+#include <termios.h>
+#include <unistd.h>
+
+static bool getch(char &c) {
+	int flags = fcntl(STDIN_FILENO, F_GETFL, 0);
+	if (flags == -1) {
+		return false;
+	}
+
+	if (fcntl(STDIN_FILENO, F_SETFL, flags | O_NONBLOCK) == -1) {
+		return false;
+	}
+
+	unsigned char ch;
+	ssize_t n = ::read(STDIN_FILENO, &ch, 1);
+
+	fcntl(STDIN_FILENO, F_SETFL, flags);
+
+	if (n == 1) {
+		c = static_cast<char>(ch);
+		return true;
+	}
+
+	return false;
+}
+
+void MPU6050::calibrate_accel(bool load_from_file, bool save_to_file) {
+	calibrated = false;
 	std::this_thread::sleep_for(std::chrono::milliseconds(1000));
 
 	std::vector<Vec3> points;
 
-	while (points.size() < 100) {
-		std::this_thread::sleep_for(std::chrono::milliseconds(100));
-
-		Vec3 point = get_accel();
-		double error = abs(point.norm() - GRAVITY_ACCEL);
-
-		std::string error_str;
-		if (error < 1e-3) {
-			error_str = std::format("\033[32m{}\033[0m", error);
-		} else {
-			error_str = std::format("{}", error);
+	if (load_from_file) {
+		std::ifstream file("accel_points.txt");
+	
+		double x, y, z;
+	
+		while (file >> x >> y >> z) {
+			points.emplace_back(x, y, z);
 		}
+	
+		log(
+			fmt::format("Loaded {} points from file", points.size()),
+			LogLevel::Info,
+			log_name
+		);
+	
+	} else {
+		std::atomic<bool> save_requested{false};
+		std::atomic<bool> done{false};
+		
+		std::thread input_thread([&]() {
+			while (!done.load()) {
+				char c;
+				if (getch(c)) {
+					if (c == '\n' || c == '\r') {
+						save_requested.store(true);
+					}
+				} else {
+					std::this_thread::sleep_for(std::chrono::milliseconds(10));
+				}
+			}
+		});
+    	
+		while (points.size() < 50) {
+			std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		
+			Vec3 point = get_accel();
+		
+			std::string str = fmt::format(
+				"{:.6f}, {:.6f}, {:.6f}",
+				point.x(),
+				point.y(),
+				point.z()
+			);
+			log(str, LogLevel::Info, log_name);
+		
+			if (save_requested.exchange(false)) {
+				points.push_back(point);
+		
+				log(
+					fmt::format(
+						"Saved point {}/50: {:.6f}, {:.6f}, {:.6f}, norm={:.6f}",
+						points.size(),
+						point.x(),
+						point.y(),
+						point.z(),
+						point.norm()
+					),
+					LogLevel::Debug,
+					log_name
+				);
+			}
+		}
+    	
+		done.store(true);
+		input_thread.join();
+	}
 
-		std::string str = std::format("{}, {}, {}, {}", point.x(), point.y(), point.z(), error_str);
-		log(str, LogLevel::Info, log_name);
+	for (auto const& p : points) {
+	std::cout << p.norm() << '\n';
+}
 
-		points.push_back(point);
+	if (save_to_file) {
+		std::ofstream file("accel_points.txt");
+	
+		for (const auto &p : points) {
+			file << p.x() << ' '
+			     << p.y() << ' '
+			     << p.z() << '\n';
+		}
+	
+		log(
+			fmt::format("Saved {} points to file", points.size()),
+			LogLevel::Info,
+			log_name
+		);
 	}
 
 	EllipsoidFitter fitter{};
@@ -260,6 +390,32 @@ void MPU6050::calibrate_accel() {
 
 	cout << fitter.get_A() << endl;
 	cout << fitter.get_b() << endl;
+
+	
+	Mat3 M = fitter.get_M();
+	Vec3 b = fitter.get_b();
+	
+	for (size_t i = 0; i < points.size(); ++i) {
+		Vec3 d = points[i] - b;
+		double q = d.dot(M * d);
+	
+		std::cout << i
+				  << "  sqrt(q)="
+				  << std::sqrt(q)
+				  << std::endl;
+	}
+
+	cout << "Save config? [y/n]" << endl;
+	char answer;
+	cin >> answer;
+	if (answer == 'y' || answer == 'Y') {
+		A_accel = fitter.get_A();
+		b_accel = fitter.get_b();
+		calibrated = true;
+		write_calib();
+	} else if (answer == 'n' || answer == 'N') {
+		log("Discarding new calibration data", LogLevel::Debug, log_name);
+	}
 }
 
 } // namespace telemetry

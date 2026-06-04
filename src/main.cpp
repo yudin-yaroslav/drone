@@ -23,11 +23,11 @@ using namespace telemetry;
 using namespace communication;
 // using namespace motors;
 
-#define RPI_HARDWARE false
+#define RPI_HARDWARE true
 
 int main() {
 	MPU6050 accel_gyro{!RPI_HARDWARE};
-	accel_gyro.calibrate_accel();
+	// accel_gyro.calibrate_accel(false, true);
 
 	// AK09911C compass{};
 	// MPU6050 accel_gyro{false};
@@ -68,7 +68,8 @@ int main() {
 		// udp.send(json_payload.data(), json_payload.size());
 		// radio.send(json_payload.data(), json_payload.size());
 
-		// print_state(state);
+		print_state(state);
+		cout << state.acceleration_accel.norm() << endl;
 	}
 
 	return 0;
