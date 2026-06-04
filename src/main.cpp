@@ -29,8 +29,8 @@ int main() {
 	MPU6050 accel_gyro{!RPI_HARDWARE};
 	AK09911C magnetometer{!RPI_HARDWARE};
 
-	accel_gyro.calibrate_accel(true, false);
-	magnetometer.calibrate_flux(false, true);
+	// accel_gyro.calibrate_accel(true, false);
+	magnetometer.calibrate_flux(true, false);
 
 	// MPU6050 accel_gyro{false};
 	// BMP180 barometer{};

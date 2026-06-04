@@ -41,7 +41,7 @@ AK09911C::AK09911C(bool mock_data) : mock_data(mock_data) {
 	int wia2 = i2c_smbus_read_byte_data(f_dev, AK09911C_WIA2);
 
 	if (wia1 < 0 || wia2 < 0) {
-		log("Failed to communicate with MPU6050", LogLevel::Error, log_name);
+		log("Failed to communicate with AK09911C", LogLevel::Error, log_name);
 	}
 
 	if (static_cast<uint8_t>(wia1) != AK09911C_WIA1_VALUE || static_cast<uint8_t>(wia2) != AK09911C_WIA2_VALUE) {
@@ -114,7 +114,7 @@ std::optional<Eigen::Vector3i> AK09911C::read_raw_flux() {
 	int res = i2c_smbus_read_i2c_block_data(f_dev, AK09911C_HXL, 6, raw_buf);
 
 	if (res < 0) {
-		log("Failed to read magnetometer data", LogLevel::Warning, log_name);
+		log("Failed to read magnetometer data", LogLevel::Error, log_name);
 		std::this_thread::sleep_for(5ms);
 		return std::nullopt;
 	}
@@ -238,23 +238,37 @@ void AK09911C::calibrate_flux(bool load_from_file, bool save_to_file) {
 		log(fmt::format("Loaded {} points from file", points.size()), LogLevel::Info, log_name);
 
 	} else {
-		while (points.size() < 1000) {
-			std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		while (points.size() <= 1000) {
+			std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
 			Vec3 point = get_flux();
 
-			std::string str = fmt::format("{:.6f}, {:.6f}, {:.6f}", point.x(), point.y(), point.z());
-			log(str, LogLevel::Info, log_name);
+			log(fmt::format("Saved point {}/1000: {:.6f}, {:.6f}, {:.6f}, norm={:.6f}", points.size(), point.x(), point.y(),
+							point.z(), point.norm()), LogLevel::Debug, log_name);
 
 			points.push_back(point);
 		}
 	}
+	
+	if (save_to_file) {
+		std::ofstream file("AK09911C_points.txt");
+
+		for (const auto &p : points) {
+			file << p.x() << ' ' << p.y() << ' ' << p.z() << '\n';
+		}
+
+		log(fmt::format("Saved {} points to file", points.size()), LogLevel::Info, log_name);
+	}
+
 
 	EllipsoidFitter fitter{};
 	fitter.fit(points);
 
 	Mat3 A = fitter.get_A();
 	Vec3 b = fitter.get_b();
+
+	cout << A;
+	cout << b;
 
 	cout << "Save config? [y/n]" << endl;
 	char answer;
