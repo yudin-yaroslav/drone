@@ -4,6 +4,7 @@
 #include "MPU6050.hpp"
 #include <Eigen/Dense>
 #include <Eigen/Geometry>
+#include "utils.hpp"
 
 namespace filters {
 
@@ -23,8 +24,8 @@ class Madgwick {
 
 	mutable std::mutex data_mutex;
 
-	Eigen::Vector3d calc_func(const Eigen::Quaterniond &q, const Eigen::Vector3d &a);
-	Eigen::Matrix<double, 3, 4> calc_func_jacobian(const Eigen::Quaterniond &q);
+	Vec6 calc_func(const Eigen::Quaterniond &q, const Vec3 &a, const Vec3 &m, double bx, double bz);
+	Eigen::Matrix<double, 6, 4> calc_func_jacobian(const Eigen::Quaterniond &q, double bx, double bz);
 
 	const double beta;
 

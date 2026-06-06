@@ -20,6 +20,7 @@ extern "C" {
 using std::cin, std::cout, std::endl;
 
 using Mat3 = Eigen::Matrix3d;
+using Vec6 = Eigen::Matrix<double, 6, 1>;
 using Vec3 = Eigen::Vector3d;
 using Vec2 = Eigen::Vector2d;
 

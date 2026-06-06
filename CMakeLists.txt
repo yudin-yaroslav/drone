@@ -49,7 +49,7 @@ add_executable(${PROJECT_NAME}
 	# src/telemetry/optical_flow.cpp
 	src/filters/madgwick.cpp
 	# src/filters/kalman.cpp
-	# src/communication/udp.cpp
+	src/communication/udp.cpp
 	# src/communication/radio.cpp
 	# src/motors/servo_manager.cpp
 	# src/motors/camera_controller.cpp

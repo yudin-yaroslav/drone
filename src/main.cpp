@@ -12,7 +12,7 @@
 #include "madgwick.hpp"
 // #include "optical_flow.hpp"
 // #include "radio.hpp"
-// #include "udp.hpp"
+#include "udp.hpp"
 
 #include <chrono>
 #include <thread>
@@ -30,7 +30,7 @@ int main() {
 	MPU6050 accel_gyro{!RPI_HARDWARE};
 	AK09911C magnetometer{!RPI_HARDWARE};
 
-	Madgwick madgwick{0.1};
+	Madgwick madgwick{0.05};
 
 	if (!CALIBRATED) {
 		accel_gyro.calibrate_accel(true, false);
@@ -48,7 +48,7 @@ int main() {
 	// ServoManager servo_manager{};
 	// CameraController camera_controller{&madgwick, &servo_manager};
 
-	// UDPClient udp{"100.64.115.113", 5005};
+	UDPClient udp{"192.168.0.101", 5005};
 	// RadioClient radio{22, 0};
 	
 	State state;
@@ -69,9 +69,9 @@ int main() {
 		// state.temperature = barometer.get_temperature();
 		// state.pressure = barometer.get_pressure();
 
-		// std::string json_payload = communication::serialize_to_json(state);
+		std::string json_payload = communication::serialize_to_json(state);
 
-		// udp.send(json_payload.data(), json_payload.size());
+		udp.send(json_payload.data(), json_payload.size());
 		// radio.send(json_payload.data(), json_payload.size());
 
 		print_state(state);
