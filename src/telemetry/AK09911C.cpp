@@ -139,33 +139,6 @@ Vec3 AK09911C::calc_flux(Vec3 raw_flux) const {
 	}
 }
 
-double AK09911C::calc_yaw(Vec3 flux) const {
-	double roll = tilt.x();
-	double pitch = tilt.y();
-
-	double mx = flux.x();
-	double my = flux.y();
-	double mz = flux.z();
-
-	double mx_h =
-		mx * std::cos(pitch) +
-		mz * std::sin(pitch);
-
-	double my_h =
-		mx * std::sin(roll) * std::sin(pitch) +
-		my * std::cos(roll) -
-		mz * std::sin(roll) * std::cos(pitch);
-
-	double yaw_mag = -std::atan2(my_h, mx_h);
-	double yaw_true = yaw_mag + MAG_DECLINATION;
-
-	yaw_true = std::fmod(yaw_true, 2.0 * std::numbers::pi);
-	if (yaw_true < 0.0)
-		yaw_true += 2.0 * std::numbers::pi;
-
-	return yaw_true;
-}
-
 void AK09911C::loop() {
 	if (mock_data) {
 		std::mt19937 rng(std::random_device{}());
@@ -226,15 +199,9 @@ void AK09911C::loop() {
 			continue;
 		}
 
-		Vec3 new_flux = calc_flux(raw_flux->cast<double>());
-		double new_yaw = calc_yaw(new_flux);
-		
-		{
-			std::lock_guard lock(data_mutex);
-			flux = new_flux;
-			yaw = new_yaw;
-			available = true;
-		}
+		std::lock_guard lock(data_mutex);
+		flux = calc_flux(raw_flux->cast<double>());
+		available = true;
 	}
 }
 
@@ -245,25 +212,6 @@ Eigen::Vector3d AK09911C::get_flux() const {
 
 	std::lock_guard<std::mutex> lock(data_mutex);
 	return flux;
-}
-
-double AK09911C::get_yaw() const {
-	if (!available) {
-		log("Magnetometer data is not ready yet", LogLevel::Warning, log_name);
-	}
-	if (!untilted) {
-		log("Tilt compensation is not applied yet", LogLevel::Warning, log_name);
-	}
-
-	std::lock_guard<std::mutex> lock(data_mutex);
-	return yaw;
-}
-
-void AK09911C::set_tilt(const Vec2& new_tilt) {
-	std::lock_guard<std::mutex> lock(data_mutex);
-	// cout << new_tilt << endl;
-	tilt = new_tilt;
-	untilted = true;
 }
 
 void AK09911C::calibrate_flux(bool load_from_file, bool save_to_file) {
@@ -290,12 +238,13 @@ void AK09911C::calibrate_flux(bool load_from_file, bool save_to_file) {
 			Vec3 point = get_flux();
 
 			log(fmt::format("Saved point {}/1000: {:.6f}, {:.6f}, {:.6f}, norm={:.6f}", points.size(), point.x(), point.y(),
-							point.z(), point.norm()), LogLevel::Debug, log_name);
+							point.z(), point.norm()),
+				LogLevel::Debug, log_name);
 
 			points.push_back(point);
 		}
 	}
-	
+
 	if (save_to_file) {
 		std::ofstream file("AK09911C_points.txt");
 
@@ -305,7 +254,6 @@ void AK09911C::calibrate_flux(bool load_from_file, bool save_to_file) {
 
 		log(fmt::format("Saved {} points to file", points.size()), LogLevel::Info, log_name);
 	}
-
 
 	EllipsoidFitter fitter{};
 	fitter.fit(points);

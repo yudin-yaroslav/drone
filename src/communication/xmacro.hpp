@@ -13,7 +13,6 @@ namespace communication {
 	X(Eigen::Vector3d, angular_velocity_gyro, Eigen::Vector3d::Zero())                                                           \
 	X(Eigen::Vector3d, acceleration_accel, Eigen::Vector3d::Zero())                                                              \
 	X(Eigen::Vector3d, flux, Eigen::Vector3d::Zero())                                                                            \
-	X(double, heading_compass, 0.0)                                                                                              \
 	X(double, temperature, 0.0)                                                                                                  \
 	X(double, pressure, 0.0)
 

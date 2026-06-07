@@ -20,7 +20,7 @@ extern "C" {
 using std::cin, std::cout, std::endl;
 
 using Mat3 = Eigen::Matrix3d;
-using Vec6 = Eigen::Matrix<double, 6, 1>;
+using Quat = Eigen::Quaterniond;
 using Vec3 = Eigen::Vector3d;
 using Vec2 = Eigen::Vector2d;
 
@@ -68,6 +68,7 @@ class EllipsoidFitter {
 		Eigen::LLT<Mat3> llt(M);
 		return llt.matrixU();
 	}
+
   private:
 	Vec3 b = Vec3::Zero();
 	Mat3 M = Mat3::Identity();
@@ -91,7 +92,6 @@ class EllipsoidFitter {
 	static Mat3 exp_SPD(const Mat3 &A);
 	static Mat3 retract_spd(const Mat3 &M, const Mat3 &H);
 	void compute_gradients(const std::vector<Vec3> &points, Vec3 &grad_b, Mat3 &grad_M) const;
-
 };
 
 static Mat3 rotation_from_to(const Vec3 &from, const Vec3 &to) {

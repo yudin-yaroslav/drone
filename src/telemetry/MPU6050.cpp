@@ -10,11 +10,10 @@
 #include <fstream>
 #include <random>
 #include <sys/ioctl.h>
+#include <termios.h>
 #include <thread>
 #include <unistd.h>
 #include <vector>
-#include <termios.h>
-#include <unistd.h>
 
 namespace telemetry {
 
@@ -129,11 +128,6 @@ void MPU6050::write_calib() {
 	}
 }
 
-void MPU6050::attach_magnetometer(AK09911C *new_magnetometer) {
-	std::lock_guard lock(data_mutex);
-	magnetometer = new_magnetometer;
-}
-
 std::optional<Eigen::Vector3i> MPU6050::read_raw_accel() {
 	using namespace std::chrono_literals;
 
@@ -202,21 +196,6 @@ Vec3 MPU6050::calc_gyro(Vec3 raw_gyro) const {
 	}
 }
 
-Vec2 MPU6050::calc_tilt(Vec3 accel) const {
-	double ax_mpu = accel.x();
-    double ay_mpu = accel.y();
-    double az_mpu = accel.z();
-
-    double ax = -ay_mpu;
-    double ay = ax_mpu;
-    double az = az_mpu;
-
-	double roll = std::atan2(ay, az);
-	double pitch = std::atan2(-ax, std::sqrt(ay * ay + az * az));
-
-	return {roll, pitch};
-}
-
 void MPU6050::loop() {
 	if (mock_data) {
 		std::mt19937 rng(std::random_device{}());
@@ -261,17 +240,12 @@ void MPU6050::loop() {
 
 			if (raw_accel) {
 				accel = calc_accel(raw_accel->cast<double>());
-				tilt = calc_tilt(accel);
 			}
 
 			if (raw_gyro)
 				gyro = calc_gyro(raw_gyro->cast<double>());
 
 			available = true;
-
-			if (magnetometer != nullptr) {
-				magnetometer->set_tilt(tilt);
-			}
 		} else {
 			log("GPIO interrupt wait failed", LogLevel::Error, log_name);
 		}
@@ -294,15 +268,6 @@ Vec3 MPU6050::get_gyro() const {
 	}
 
 	return gyro;
-}
-
-Vec2 MPU6050::get_tilt() const {
-	std::lock_guard<std::mutex> lock(data_mutex);
-	if (!available) {
-		log("Tilt data is not ready yet", LogLevel::Warning, log_name);
-	}
-
-	return tilt;
 }
 
 static bool getch(char &c) {
