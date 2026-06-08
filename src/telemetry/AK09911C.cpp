@@ -232,7 +232,7 @@ void AK09911C::calibrate_flux(bool load_from_file, bool save_to_file) {
 		log(fmt::format("Loaded {} points from file", points.size()), LogLevel::Info, log_name);
 
 	} else {
-		while (points.size() <= 1000) {
+		while (points.size() <= 100) {
 			std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
 			Vec3 point = get_flux();

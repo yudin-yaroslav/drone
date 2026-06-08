@@ -23,18 +23,18 @@ using namespace filters;
 using namespace communication;
 // using namespace motors;
 
-#define RPI_HARDWARE false
+#define RPI_HARDWARE true
 #define CALIBRATED true
 
 int main() {
 	MPU6050 accel_gyro{!RPI_HARDWARE};
 	AK09911C magnetometer{!RPI_HARDWARE};
 
-	Madgwick madgwick{0.05};
+	Madgwick madgwick{0.1, 0.005};
 
 	if (!CALIBRATED) {
 		accel_gyro.calibrate_accel(true, false);
-		magnetometer.calibrate_flux(true, false);
+		magnetometer.calibrate_flux(false, true);
 	}
 
 	madgwick.attach_accel_gyro(&accel_gyro);

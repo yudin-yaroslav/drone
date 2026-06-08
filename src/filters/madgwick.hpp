@@ -10,7 +10,7 @@ namespace filters {
 
 class Madgwick {
   public:
-	Madgwick(double beta);
+	Madgwick(double beta_accel, double beta_mag);
 
 	void loop();
 	const Quat get_orient() const;
@@ -24,11 +24,15 @@ class Madgwick {
 
 	mutable std::mutex data_mutex;
 
-	Eigen::Matrix<double, 6, 1> calc_func(const Quat &q, const Vec3 &a, const Vec3 &b, const Vec3 &m);
-	Eigen::Matrix<double, 6, 4> calc_func_jacobian(const Quat &q, const Vec3 &b);
+	Eigen::Matrix<double, 3, 1> calc_func_accel(const Quat &q, const Vec3 &a);
+	Eigen::Matrix<double, 3, 1> calc_func_mag(const Quat &q, const Vec3 &b, const Vec3 &m);
 
-	double get_adaptive_beta(const Vec3 &a);
-	const double beta;
+	Eigen::Matrix<double, 3, 4> calc_func_jacobian_accel(const Quat &q);
+	Eigen::Matrix<double, 3, 4> calc_func_jacobian_mag(const Quat &q, const Vec3 &b);
+
+	double get_adaptive_beta_accel(const Vec3 &a);
+	const double beta_accel;
+	const double beta_mag;
 
 	Quat orient{0.0, 1.0, 0.0, 0.0};
 };
