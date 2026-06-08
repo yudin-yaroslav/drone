@@ -8,6 +8,7 @@
 #include <RF24.h>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 
 namespace communication {
 
@@ -18,6 +19,8 @@ class RadioClient {
 	void send(const void *data, size_t len);
 
   private:
+	static constexpr std::string log_name = "RF24";
+
 	class RF24 *radio;
 	uint8_t address[6] = "NODE1";
 };

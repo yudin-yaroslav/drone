@@ -8,11 +8,11 @@
 #include "madgwick.hpp"
 #include "state.hpp"
 #include "udp.hpp"
+#include "radio.hpp"
 // #include "BMP180.hpp"
 // #include "camera_controller.hpp"
 // #include "kalman.hpp"
 // #include "optical_flow.hpp"
-// #include "radio.hpp"
 
 #include <chrono>
 #include <thread>
@@ -48,7 +48,7 @@ int main() {
 	// CameraController camera_controller{&madgwick, &servo_manager};
 
 	UDPClient udp{"192.168.0.101", 5005};
-	// RadioClient radio{22, 0};
+	RadioClient radio{22, 0};
 
 	State state;
 
@@ -59,7 +59,7 @@ int main() {
 		state.orientation = madgwick.get_orient();
 		// state.position = kalman.get_position();
 		// state.location_optical = optical_flow.get_location();
-		// state.location_gps = gps.get_location();
+		state.location_gps = gps.get_location();
 		// state.altitude_barometer = barometer.get_altitude();
 		state.angular_velocity_gyro = accel_gyro.get_gyro();
 		state.acceleration_accel = accel_gyro.get_accel();
@@ -70,7 +70,7 @@ int main() {
 		std::string json_payload = communication::serialize_to_json(state);
 
 		udp.send(json_payload.data(), json_payload.size());
-		// radio.send(json_payload.data(), json_payload.size());
+		radio.send(json_payload.data(), json_payload.size());
 
 		print_state(state);
 	}

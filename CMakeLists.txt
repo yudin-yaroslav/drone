@@ -50,10 +50,10 @@ add_executable(${PROJECT_NAME}
 	src/filters/madgwick.cpp
 	# src/filters/kalman.cpp
 	src/communication/udp.cpp
-	# src/communication/radio.cpp
+	src/communication/radio.cpp
 	# src/motors/servo_manager.cpp
 	# src/motors/camera_controller.cpp
-	src/telemetry/utils.cpp
+	src/utils.cpp
     src/main.cpp
 )
 
@@ -63,6 +63,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 	src/communication
 	src/telemetry
 	src/motors
+	src
 	${OpenCV_INCLUDE_DIRS}
 	${RF24_INCLUDE_DIR}
 	${GPIOD_INCLUDE_DIR}

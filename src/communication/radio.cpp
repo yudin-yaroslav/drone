@@ -1,6 +1,7 @@
 #include "radio.hpp"
 #include <algorithm>
 #include <iostream>
+#include "utils.hpp"
 
 namespace communication {
 
@@ -8,7 +9,7 @@ RadioClient::RadioClient(uint16_t ce_pin, uint16_t csn_pin) {
 	radio = new RF24(ce_pin, csn_pin);
 
 	if (!radio->begin()) {
-		throw std::runtime_error("Radio not responding. Check SPI wiring!");
+		log("Radio not responding. Check SPI wiring!", LogLevel::Warning, log_name);
 		return;
 	}
 
@@ -36,7 +37,8 @@ void RadioClient::send(const void *data, size_t len) {
 		bool success = radio->write(byte_data + offset, chunk_size);
 
 		if (!success) {
-			throw std::runtime_error("TX failed (Receiver offline/out of range?)");
+			log("TX failed (Receiver offline/out of range?)", LogLevel::Warning, log_name);
+			return;
 		}
 
 		offset += chunk_size;

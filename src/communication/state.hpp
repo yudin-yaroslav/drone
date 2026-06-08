@@ -1,5 +1,4 @@
-#include <Eigen/Dense>
-#include <iostream>
+#include "utils.hpp"
 
 namespace communication {
 
@@ -22,7 +21,11 @@ struct State {
 #undef X
 };
 
-inline std::ostream &operator<<(std::ostream &os, const Eigen::Vector2d &v) { return os << "[" << v.x() << ", " << v.y() << "]"; }
+inline std::ostream &operator<<(std::ostream &os,
+								const Eigen::Vector2d &v) {
+	return os << std::fixed << std::setprecision(8)
+			  << "[" << v.x() << ", " << v.y() << "]";
+}
 
 inline std::ostream &operator<<(std::ostream &os, const Eigen::Vector3d &v) {
 	return os << "[" << v.x() << ", " << v.y() << ", " << v.z() << "]";
@@ -34,27 +37,35 @@ inline void print_state(const State &state) {
 #undef X
 }
 
+static const std::string log_name = "RF24/UDP";
+
 inline void append_value(std::string &out, const Eigen::Vector3d &v) {
 	char buf[128];
 	int n = std::snprintf(buf, sizeof(buf), "[%.6f, %.6f, %.6f]", v.x(), v.y(), v.z());
-	if (n < 0 || n >= static_cast<int>(sizeof(buf)))
-		throw std::runtime_error("Format error");
+	if (n < 0 || n >= static_cast<int>(sizeof(buf))) {
+		log("Format error", LogLevel::Warning, log_name);
+		return;
+	}
 	out.append(buf, n);
 }
 
 inline void append_value(std::string &out, const Eigen::Vector2d &v) {
 	char buf[128];
 	int n = std::snprintf(buf, sizeof(buf), "[%.6f, %.6f]", v.x(), v.y());
-	if (n < 0 || n >= static_cast<int>(sizeof(buf)))
-		throw std::runtime_error("Format error");
+	if (n < 0 || n >= static_cast<int>(sizeof(buf))) {
+		log("Format error", LogLevel::Warning, log_name);
+		return;
+	}
 	out.append(buf, n);
 }
 
 inline void append_value(std::string &out, const Eigen::Quaterniond &q) {
 	char buf[128];
 	int n = std::snprintf(buf, sizeof(buf), "[%.6f, %.6f, %.6f, %.6f]", q.w(), q.x(), q.y(), q.z());
-	if (n < 0 || n >= static_cast<int>(sizeof(buf)))
-		throw std::runtime_error("Format error");
+	if (n < 0 || n >= static_cast<int>(sizeof(buf))) {
+		log("Format error", LogLevel::Warning, log_name);
+		return;
+	}
 	out.append(buf, n);
 }
 
