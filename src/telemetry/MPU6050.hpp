@@ -5,13 +5,12 @@
 
 #pragma once
 
-#include "AK09911C.hpp"
 #include "utils.hpp"
+#include <atomic>
 #include <fmt/core.h>
 #include <gpiod.hpp>
 #include <mutex>
 #include <optional>
-#include <utility>
 
 namespace telemetry {
 
@@ -107,7 +106,7 @@ class MPU6050 {
 
 	int f_dev;
 	std::atomic<bool> calibrated = false;
-	bool available = false;
+	std::atomic<bool> available = false;
 	bool mock_data;
 
 	mutable std::mutex data_mutex;

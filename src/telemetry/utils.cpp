@@ -1,4 +1,5 @@
 #include "utils.hpp"
+#include <random>
 
 void EllipsoidFitter::fit(const std::vector<Vec3> &points) {
 	if (points.size() < 9) {
@@ -7,17 +8,17 @@ void EllipsoidFitter::fit(const std::vector<Vec3> &points) {
 
 	Vec3 min_p = points.front();
 	Vec3 max_p = points.front();
-	
-for (const auto& p : points) {
-	min_p.x() = std::min(min_p.x(), p.x());
-	min_p.y() = std::min(min_p.y(), p.y());
-	min_p.z() = std::min(min_p.z(), p.z());
 
-	max_p.x() = std::max(max_p.x(), p.x());
-	max_p.y() = std::max(max_p.y(), p.y());
-	max_p.z() = std::max(max_p.z(), p.z());
-}
-	
+	for (const auto &p : points) {
+		min_p.x() = std::min(min_p.x(), p.x());
+		min_p.y() = std::min(min_p.y(), p.y());
+		min_p.z() = std::min(min_p.z(), p.z());
+
+		max_p.x() = std::max(max_p.x(), p.x());
+		max_p.y() = std::max(max_p.y(), p.y());
+		max_p.z() = std::max(max_p.z(), p.z());
+	}
+
 	b = (min_p + max_p) * 0.5;
 
 	double prev_f = objective(points);
@@ -185,4 +186,3 @@ void EllipsoidFitter::compute_gradients(const std::vector<Vec3> &points, Vec3 &g
 	grad_M *= 2.0;
 	grad_M = symmetrize(grad_M);
 }
-

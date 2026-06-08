@@ -4,18 +4,21 @@
 //
 // Conventions:
 //   orient = S E q, a unit quaternion that rotates SENSOR vectors into WORLD vectors.
-//   MPU6050 and AK09911C xy planes are aligned. Z+ is downwards. 
+//   MPU6050 and AK09911C xy planes are aligned. Z+ is downwards.
 //   AK09911C +X and MPU6050 +Y are collinear.
 //   AK09911C +Y and MPU6050 +X are collinear.
 
 #include "madgwick.hpp"
 #include <chrono>
+#include <thread>
 
 using namespace std::chrono;
 
 namespace filters {
 
-Madgwick::Madgwick(double beta_accel, double beta_mag) : beta_accel(beta_accel), beta_mag(beta_mag) { std::thread(&Madgwick::loop, this).detach(); }
+Madgwick::Madgwick(double beta_accel, double beta_mag) : beta_accel(beta_accel), beta_mag(beta_mag) {
+	std::thread(&Madgwick::loop, this).detach();
+}
 
 void Madgwick::attach_accel_gyro(telemetry::MPU6050 *new_accel_gyro) {
 	std::lock_guard lock(data_mutex);
@@ -60,19 +63,13 @@ Eigen::Matrix<double, 3, 4> Madgwick::calc_func_jacobian_accel(const Quat &q) {
 Eigen::Matrix<double, 3, 4> Madgwick::calc_func_jacobian_mag(const Quat &q, const Vec3 &b) {
 	Eigen::Matrix<double, 3, 4> J;
 
-	J.row(0) << -2 * b.z() * q.y(),
-		2 * b.z() * q.z(),
-		-4 * b.x() * q.y() - 2 * b.z() * q.w(),
+	J.row(0) << -2 * b.z() * q.y(), 2 * b.z() * q.z(), -4 * b.x() * q.y() - 2 * b.z() * q.w(),
 		-4 * b.x() * q.z() + 2 * b.z() * q.x();
-	
-	J.row(1) << -2 * b.x() * q.z() + 2 * b.z() * q.x(),
-		2 * b.x() * q.y() + 2 * b.z() * q.w(),
-		2 * b.x() * q.x() + 2 * b.z() * q.z(),
-		-2 * b.x() * q.w() + 2 * b.z() * q.y();
-	
-	J.row(2) << 2 * b.x() * q.y(),
-		2 * b.x() * q.z() - 4 * b.z() * q.x(),
-		2 * b.x() * q.w() - 4 * b.z() * q.y(),
+
+	J.row(1) << -2 * b.x() * q.z() + 2 * b.z() * q.x(), 2 * b.x() * q.y() + 2 * b.z() * q.w(),
+		2 * b.x() * q.x() + 2 * b.z() * q.z(), -2 * b.x() * q.w() + 2 * b.z() * q.y();
+
+	J.row(2) << 2 * b.x() * q.y(), 2 * b.x() * q.z() - 4 * b.z() * q.x(), 2 * b.x() * q.w() - 4 * b.z() * q.y(),
 		2 * b.x() * q.x();
 
 	return J;
@@ -99,27 +96,31 @@ void Madgwick::loop() {
 		last_start = now;
 
 		if (dt <= 0.0) {
-		    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
 			continue;
 		}
 
 		if (!accel_gyro || !magnetometer) {
-		    std::this_thread::sleep_for(std::chrono::milliseconds(10));
-		    continue;
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+			continue;
 		}
 
-		Vec3 accel = accel_gyro->get_accel(); // a
-		Vec3 gyro = accel_gyro->get_gyro();	  // w
-		Vec3 mag_raw = magnetometer->get_flux();  // m
+		Vec3 accel = accel_gyro->get_accel();	 // a
+		Vec3 gyro = accel_gyro->get_gyro();		 // w
+		Vec3 mag_raw = magnetometer->get_flux(); // m
 		Vec3 mag(-mag_raw.y(), mag_raw.x(), mag_raw.z());
 
 		double adaptive_beta_accel = get_adaptive_beta_accel(accel);
 
-		if (accel.norm() > 1e6) accel.normalize();
-		else accel.setZero();
+		if (accel.norm() > 1e6)
+			accel.normalize();
+		else
+			accel.setZero();
 
-		if (mag.norm() > 1e6) mag.normalize();
-		else mag.setZero();
+		if (mag.norm() > 1e6)
+			mag.normalize();
+		else
+			mag.setZero();
 
 		Vec3 h = orient * mag;
 		double bx = std::sqrt(h.x() * h.x() + h.y() * h.y());
@@ -132,29 +133,32 @@ void Madgwick::loop() {
 		Eigen::Vector4d grad_a = Jacobian_a.transpose() * func_a;
 		Eigen::Vector4d grad_a_xyzw(grad_a(1), grad_a(2), grad_a(3), grad_a(0));
 
-		if (grad_a_xyzw.norm() > 1e-6) grad_a_xyzw.normalize();
-		else grad_a_xyzw.setZero();
+		if (grad_a_xyzw.norm() > 1e-6)
+			grad_a_xyzw.normalize();
+		else
+			grad_a_xyzw.setZero();
 
 		Eigen::Matrix<double, 3, 1> func_m = calc_func_mag(orient, earth_mag, mag);
 		Eigen::Matrix<double, 3, 4> Jacobian_m = calc_func_jacobian_mag(orient, earth_mag);
 		Eigen::Vector4d grad_m = Jacobian_m.transpose() * func_m;
 		Eigen::Vector4d grad_m_xyzw(grad_m(1), grad_m(2), grad_m(3), grad_m(0));
-		
-		if (grad_m_xyzw.norm() > 1e-6) grad_m_xyzw.normalize();
-		else grad_m_xyzw.setZero();
-		
+
+		if (grad_m_xyzw.norm() > 1e-6)
+			grad_m_xyzw.normalize();
+		else
+			grad_m_xyzw.setZero();
+
 		Quat gyro_quat(0, gyro.x(), gyro.y(), gyro.z());
 		Quat orient_dot_estimated;
 		orient_dot_estimated.coeffs() = 0.5 * (orient * gyro_quat).coeffs();
-		
-		Eigen::Vector4d orient_dot_total = orient_dot_estimated.coeffs() 
-		                                   - (adaptive_beta_accel * grad_a_xyzw) 
-		                                   - (beta_mag * grad_m_xyzw);
-		
+
+		Eigen::Vector4d orient_dot_total =
+			orient_dot_estimated.coeffs() - (adaptive_beta_accel * grad_a_xyzw) - (beta_mag * grad_m_xyzw);
+
 		{
-		    std::lock_guard lock(data_mutex);
-		    orient.coeffs() += orient_dot_total * dt;
-		    orient.normalize();
+			std::lock_guard lock(data_mutex);
+			orient.coeffs() += orient_dot_total * dt;
+			orient.normalize();
 		}
 
 		std::this_thread::sleep_for(std::chrono::milliseconds(10));

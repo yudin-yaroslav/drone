@@ -45,7 +45,7 @@ add_executable(${PROJECT_NAME}
 	src/telemetry/MPU6050.cpp
 	src/telemetry/AK09911C.cpp
 	# src/telemetry/BMP180.cpp
-	#src/telemetry/NEO6M.cpp
+	src/telemetry/NEO6M.cpp
 	# src/telemetry/optical_flow.cpp
 	src/filters/madgwick.cpp
 	# src/filters/kalman.cpp

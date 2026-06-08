@@ -69,8 +69,8 @@ class AK09911C {
 	static constexpr std::string log_name = "AK09911C";
 
 	int f_dev;
-	bool calibrated = false;
-	bool available = false;
+	std::atomic<bool> calibrated = false;
+	std::atomic<bool> available = false;
 	bool mock_data;
 
 	mutable std::mutex data_mutex;

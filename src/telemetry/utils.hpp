@@ -1,15 +1,11 @@
 #pragma once
 
 #include <Eigen/Dense>
-#include <atomic>
 #include <fcntl.h>
 #include <fmt/format.h>
-#include <fstream>
 #include <iomanip>
 #include <iostream>
-#include <random>
 #include <termios.h>
-#include <thread>
 #include <unistd.h>
 
 extern "C" {
@@ -116,4 +112,27 @@ static Mat3 rotation_from_to(const Vec3 &from, const Vec3 &to) {
 
 	double angle = std::atan2(s, c);
 	return Eigen::AngleAxisd(angle, axis).toRotationMatrix();
+}
+
+static std::string read_serial_line(int fd) {
+	std::string line;
+	char c;
+
+	while (true) {
+		ssize_t n = read(fd, &c, 1);
+
+		if (n <= 0) {
+			continue;
+		}
+
+		if (c == '\n') {
+			break;
+		}
+
+		if (c != '\r') {
+			line += c;
+		}
+	}
+
+	return line;
 }

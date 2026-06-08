@@ -1,28 +1,29 @@
 #pragma once
 
-#include "sensor.hpp"
-#include <Eigen/Core>
+#include "utils.hpp"
 #include <atomic>
-#include <random>
+#include <mutex>
 
 namespace telemetry {
 
-class NEO6M : public Sensor {
+class NEO6M {
   public:
-	NEO6M(bool run_update_thread = true);
-	bool reset() override;
+	NEO6M(bool mock_data = false);
 
-	const Eigen::Vector2d get_location() const;
+	Vec2 get_location() const;
+	bool is_fix() const { return fix; };
 
   private:
-	void update();
+	void loop();
 
-	// TODO: implement real gps data
-	std::random_device rd;
-	std::mt19937 gen;
-	std::uniform_real_distribution<float> dist;
+	static constexpr std::string log_name = "NEO6M";
 
-	std::atomic<double> x{0.0}, y{0.0};
+	int f_dev;
+	std::atomic<bool> fix = false;
+	bool mock_data;
+
+	mutable std::mutex data_mutex;
+	Vec2 location{Vec2::Zero()};
 };
 
 } // namespace telemetry

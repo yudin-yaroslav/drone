@@ -4,15 +4,15 @@
 
 #include "AK09911C.hpp"
 #include "MPU6050.hpp"
-#include "xmacro.hpp"
+#include "NEO6M.hpp"
+#include "madgwick.hpp"
+#include "state.hpp"
+#include "udp.hpp"
 // #include "BMP180.hpp"
-// #include "NEO6M.hpp"
 // #include "camera_controller.hpp"
 // #include "kalman.hpp"
-#include "madgwick.hpp"
 // #include "optical_flow.hpp"
 // #include "radio.hpp"
-#include "udp.hpp"
 
 #include <chrono>
 #include <thread>
@@ -29,6 +29,7 @@ using namespace communication;
 int main() {
 	MPU6050 accel_gyro{!RPI_HARDWARE};
 	AK09911C magnetometer{!RPI_HARDWARE};
+	NEO6M gps{!RPI_HARDWARE};
 
 	Madgwick madgwick{0.1, 0.005};
 

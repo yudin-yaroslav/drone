@@ -33,7 +33,6 @@ void RadioClient::send(const void *data, size_t len) {
 	while (offset < len) {
 		size_t chunk_size = std::min(static_cast<size_t>(32), len - offset);
 
-		// write() blocks until ACK is received (if auto-ack is enabled)
 		bool success = radio->write(byte_data + offset, chunk_size);
 
 		if (!success) {
