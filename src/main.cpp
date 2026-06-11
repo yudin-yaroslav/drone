@@ -1,18 +1,11 @@
-// TODO: servos negative feedback
-// TODO: kalman position
-// TODO: incorporate altitude into optical flow position estimation
-
 #include "AK09911C.hpp"
 #include "MPU6050.hpp"
 #include "NEO6M.hpp"
+#include "esc_manager.hpp"
 #include "madgwick.hpp"
 #include "radio.hpp"
 #include "state.hpp"
 #include "udp.hpp"
-// #include "BMP180.hpp"
-// #include "camera_controller.hpp"
-// #include "kalman.hpp"
-// #include "optical_flow.hpp"
 
 #include <chrono>
 #include <thread>
@@ -21,7 +14,7 @@ using namespace std;
 using namespace telemetry;
 using namespace filters;
 using namespace communication;
-// using namespace motors;
+using namespace motors;
 
 #define RPI_HARDWARE false
 #define CALIBRATED true
@@ -41,38 +34,61 @@ int main() {
 	madgwick.attach_accel_gyro(&accel_gyro);
 	madgwick.attach_magnetometer(&magnetometer);
 
-	// OpticalFlowTracker optical_flow{&madgwick, true};
-	// Kalman kalman{&madgwick, &accel_gyro, &barometer, &optical_flow};
-
-	// ServoManager servo_manager{};
-	// CameraController camera_controller{&madgwick, &servo_manager};
+	ESCManager esc_manager{};
+	esc_manager.calibrate(0);
+	esc_manager.arm(0);
 
 	UDPClient udp{"192.168.0.101", 5005};
 	RadioClient radio{22, 0, RPI_HARDWARE};
 
 	State state;
 
+	int speed = 1200;
+	std::string inp;
+
 	while (true) {
-		std::this_thread::sleep_for(std::chrono::milliseconds(100));
-		// camera_controller.update();
+		// std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		//
+		// state.orientation = madgwick.get_orient();
+		// // state.position = kalman.get_position();
+		// // state.location_optical = optical_flow.get_location();
+		// state.location_gps = gps.get_location();
+		// // state.altitude_barometer = barometer.get_altitude();
+		// state.angular_velocity_gyro = accel_gyro.get_gyro();
+		// state.acceleration_accel = accel_gyro.get_accel();
+		// state.flux = magnetometer.get_flux();
+		// // state.temperature = barometer.get_temperature();
+		// // state.pressure = barometer.get_pressure();
+		//
+		// std::string json_payload = communication::serialize_to_json(state);
+		//
+		// udp.send(json_payload.data(), json_payload.size());
+		// radio.send(json_payload.data(), json_payload.size());
+		//
+		// print_state(state);
 
-		state.orientation = madgwick.get_orient();
-		// state.position = kalman.get_position();
-		// state.location_optical = optical_flow.get_location();
-		state.location_gps = gps.get_location();
-		// state.altitude_barometer = barometer.get_altitude();
-		state.angular_velocity_gyro = accel_gyro.get_gyro();
-		state.acceleration_accel = accel_gyro.get_accel();
-		state.flux = magnetometer.get_flux();
-		// state.temperature = barometer.get_temperature();
-		// state.pressure = barometer.get_pressure();
+		esc_manager.set_servo_pulsewidth(0, speed);
 
-		std::string json_payload = communication::serialize_to_json(state);
-
-		udp.send(json_payload.data(), json_payload.size());
-		radio.send(json_payload.data(), json_payload.size());
-
-		print_state(state);
+		std::getline(std::cin, inp);
+		if (inp == "q") {
+			speed -= 100;
+			std::cout << "speed = " << speed << "\n";
+		} else if (inp == "e") {
+			speed += 100;
+			std::cout << "speed = " << speed << "\n";
+		} else if (inp == "d") {
+			speed += 10;
+			std::cout << "speed = " << speed << "\n";
+		} else if (inp == "a") {
+			speed -= 10;
+			std::cout << "speed = " << speed << "\n";
+		} else if (inp == "stop") {
+			esc_manager.stop(0);
+			esc_manager.stop(1);
+			esc_manager.stop(2);
+			esc_manager.stop(3);
+			break;
+		}
 	}
 
 	return 0;
