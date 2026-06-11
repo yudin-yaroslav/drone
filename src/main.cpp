@@ -1,8 +1,8 @@
 #include "AK09911C.hpp"
 #include "MPU6050.hpp"
 #include "NEO6M.hpp"
-#include "esc_manager.hpp"
 #include "madgwick.hpp"
+#include "pwm_manager.hpp"
 #include "radio.hpp"
 #include "state.hpp"
 #include "udp.hpp"
@@ -28,15 +28,15 @@ int main() {
 
 	if (!CALIBRATED) {
 		accel_gyro.calibrate_accel(true, false);
-		magnetometer.calibrate_flux(false, true);
+		magnetometer.calibrate_flux(true, false);
 	}
 
 	madgwick.attach_accel_gyro(&accel_gyro);
 	madgwick.attach_magnetometer(&magnetometer);
 
-	ESCManager esc_manager{};
-	esc_manager.calibrate(0);
-	esc_manager.arm(0);
+	PWMManager pwm_manager{};
+	ServoManager servo_manager{&pwm_manager, {0, 1}};
+	ESCManager esc_manager{&pwm_manager, {4, 5, 6, 7}};
 
 	UDPClient udp{"192.168.0.101", 5005};
 	RadioClient radio{22, 0, RPI_HARDWARE};
@@ -67,28 +67,28 @@ int main() {
 		//
 		// print_state(state);
 
-		esc_manager.set_servo_pulsewidth(0, speed);
-
-		std::getline(std::cin, inp);
-		if (inp == "q") {
-			speed -= 100;
-			std::cout << "speed = " << speed << "\n";
-		} else if (inp == "e") {
-			speed += 100;
-			std::cout << "speed = " << speed << "\n";
-		} else if (inp == "d") {
-			speed += 10;
-			std::cout << "speed = " << speed << "\n";
-		} else if (inp == "a") {
-			speed -= 10;
-			std::cout << "speed = " << speed << "\n";
-		} else if (inp == "stop") {
-			esc_manager.stop(0);
-			esc_manager.stop(1);
-			esc_manager.stop(2);
-			esc_manager.stop(3);
-			break;
-		}
+		// esc_manager.set_servo_pulsewidth(0, speed);
+		//
+		// std::getline(std::cin, inp);
+		// if (inp == "q") {
+		// 	speed -= 100;
+		// 	std::cout << "speed = " << speed << "\n";
+		// } else if (inp == "e") {
+		// 	speed += 100;
+		// 	std::cout << "speed = " << speed << "\n";
+		// } else if (inp == "d") {
+		// 	speed += 10;
+		// 	std::cout << "speed = " << speed << "\n";
+		// } else if (inp == "a") {
+		// 	speed -= 10;
+		// 	std::cout << "speed = " << speed << "\n";
+		// } else if (inp == "stop") {
+		// 	esc_manager.stop(0);
+		// 	esc_manager.stop(1);
+		// 	esc_manager.stop(2);
+		// 	esc_manager.stop(3);
+		// 	break;
+		// }
 	}
 
 	return 0;

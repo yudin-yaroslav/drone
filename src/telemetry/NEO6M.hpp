@@ -38,7 +38,7 @@ class NEO6M {
 
 	RMC parse_rmc(const std::string &line);
 
-	static constexpr std::string log_name = "NEO6M";
+	static constexpr std::string_view log_name = "NEO6M";
 
 	int f_dev;
 	RMC rmc{};

@@ -25,7 +25,7 @@ using Vec2 = Eigen::Vector2d;
 
 enum class LogLevel { Debug, Info, Warning, Error };
 
-inline void log(const std::string &msg, LogLevel level = LogLevel::Debug, const std::string &logname = "") {
+inline void log(const std::string &msg, LogLevel level = LogLevel::Debug, const std::string_view &logname = "") {
 	switch (level) {
 	case LogLevel::Debug:
 		cout << "\x1B[90m";
@@ -42,7 +42,7 @@ inline void log(const std::string &msg, LogLevel level = LogLevel::Debug, const 
 	}
 
 	if (!logname.empty()) {
-		cout << std::left << std::setw(10) << (logname + ":");
+		cout << std::left << std::setw(10) << (std::string(logname) + ":");
 	}
 	cout << msg << "\033[0m" << endl;
 

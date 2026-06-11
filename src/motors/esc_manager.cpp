@@ -5,6 +5,8 @@
 
 namespace motors {
 
+ESCManager::ESCManager(PiPCA9685::PCA9685 *pca) : pca(pca) {}
+
 ESCManager::ESCManager() {
 	for (int channel : channels) {
 		std::ofstream export_file(pwmchip_path + "/export");

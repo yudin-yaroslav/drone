@@ -69,7 +69,7 @@ MPU6050::MPU6050(bool mock_data) : mock_data(mock_data) {
 }
 
 void MPU6050::read_calib() {
-	std::ifstream file(log_name + ".txt");
+	std::ifstream file(std::string(log_name) + ".txt");
 
 	if (!file.is_open()) {
 		log("Failed to open calibration file", LogLevel::Error, log_name);
@@ -95,7 +95,7 @@ void MPU6050::read_calib() {
 }
 
 void MPU6050::write_calib() {
-	std::ofstream file(log_name + ".txt");
+	std::ofstream file(std::string(log_name) + ".txt");
 
 	if (!file.is_open()) {
 		log("Failed to open calibration file for writing", LogLevel::Error, log_name);

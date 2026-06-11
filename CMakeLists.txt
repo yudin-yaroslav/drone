@@ -10,7 +10,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 find_package(Eigen3 REQUIRED)
 find_package(OpenCV REQUIRED)
 find_package(fmt REQUIRED)
-# find_package(PiPCA9685 REQUIRED)
+find_package(PiPCA9685 REQUIRED)
 
 find_path(RF24_INCLUDE_DIR 
     NAMES RF24.h
@@ -54,8 +54,7 @@ add_executable(${PROJECT_NAME}
 	src/communication/udp.cpp
 	src/communication/radio.cpp
 
-	src/motors/esc_manager.cpp
-	# src/motors/servo_manager.cpp
+	src/motors/pwm_manager.cpp
 	# src/motors/camera_controller.cpp
 
 	src/utils.cpp
@@ -81,5 +80,5 @@ target_link_libraries(${PROJECT_NAME}
 	${GPIOD_LIBRARY}
 	Eigen3::Eigen
 	fmt::fmt
-	# PiPCA9685::PiPCA9685
+	PiPCA9685::PiPCA9685
 )

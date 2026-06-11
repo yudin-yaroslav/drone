@@ -66,7 +66,7 @@ class AK09911C {
 
 	void loop();
 
-	static constexpr std::string log_name = "AK09911C";
+	static constexpr std::string_view log_name = "AK09911C";
 
 	int f_dev;
 	std::atomic<bool> calibrated = false;

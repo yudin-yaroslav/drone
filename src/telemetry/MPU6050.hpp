@@ -102,7 +102,7 @@ class MPU6050 {
 
 	void loop();
 
-	static constexpr std::string log_name = "MPU6050";
+	static constexpr std::string_view log_name = "MPU6050";
 
 	int f_dev;
 	std::atomic<bool> calibrated = false;
