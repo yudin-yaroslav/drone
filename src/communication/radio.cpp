@@ -1,15 +1,20 @@
 #include "radio.hpp"
+#include "utils.hpp"
 #include <algorithm>
 #include <iostream>
-#include "utils.hpp"
 
 namespace communication {
 
-RadioClient::RadioClient(uint16_t ce_pin, uint16_t csn_pin) {
+RadioClient::RadioClient(uint16_t ce_pin, uint16_t csn_pin, bool enabled) {
+	if (!enabled)
+		return;
+
 	radio = new RF24(ce_pin, csn_pin);
 
 	if (!radio->begin()) {
 		log("Radio not responding. Check SPI wiring!", LogLevel::Warning, log_name);
+		delete radio;
+		radio = nullptr;
 		return;
 	}
 

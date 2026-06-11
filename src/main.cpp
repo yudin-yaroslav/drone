@@ -6,9 +6,9 @@
 #include "MPU6050.hpp"
 #include "NEO6M.hpp"
 #include "madgwick.hpp"
+#include "radio.hpp"
 #include "state.hpp"
 #include "udp.hpp"
-#include "radio.hpp"
 // #include "BMP180.hpp"
 // #include "camera_controller.hpp"
 // #include "kalman.hpp"
@@ -23,7 +23,7 @@ using namespace filters;
 using namespace communication;
 // using namespace motors;
 
-#define RPI_HARDWARE true
+#define RPI_HARDWARE false
 #define CALIBRATED true
 
 int main() {
@@ -48,7 +48,7 @@ int main() {
 	// CameraController camera_controller{&madgwick, &servo_manager};
 
 	UDPClient udp{"192.168.0.101", 5005};
-	RadioClient radio{22, 0};
+	RadioClient radio{22, 0, RPI_HARDWARE};
 
 	State state;
 
