@@ -17,7 +17,7 @@
 
 namespace telemetry {
 
-AK09911C::AK09911C(bool mock_data) : mock_data(mock_data) {
+AK09911C::AK09911C(bool enabled) : mock_data(!enabled) {
 	if (mock_data) {
 		available = true;
 		std::thread(&AK09911C::loop, this).detach();
@@ -144,7 +144,7 @@ void AK09911C::loop() {
 	if (mock_data) {
 		std::mt19937 rng(std::random_device{}());
 
-		std::normal_distribution<double> flux_noise(0.0, 0.1);
+		std::normal_distribution<double> flux_noise(0.0, 0.5);
 
 		const Vec3 earth_field(20.0, 0.0, -45.0);
 

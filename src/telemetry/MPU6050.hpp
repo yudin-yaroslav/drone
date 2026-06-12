@@ -86,7 +86,7 @@ namespace telemetry {
 
 class MPU6050 {
   public:
-	MPU6050(bool mock_data = false);
+	MPU6050(bool enabled = true);
 
 	Vec3 get_accel() const;
 	Vec3 get_gyro() const;

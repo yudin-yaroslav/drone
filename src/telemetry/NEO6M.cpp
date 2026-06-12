@@ -1,8 +1,8 @@
 #include "NEO6M.hpp"
 #include <chrono>
 #include <random>
-#include <thread>
 #include <string>
+#include <thread>
 
 namespace telemetry {
 
@@ -32,7 +32,6 @@ static std::vector<std::string> split(const std::string &str, char delim) {
 
 	return parts;
 }
-
 
 RMC NEO6M::parse_rmc(const std::string &line) {
 	auto fields = split(line.substr(0, line.find('*')), ',');
@@ -78,7 +77,7 @@ RMC NEO6M::parse_rmc(const std::string &line) {
 	return rmc;
 }
 
-NEO6M::NEO6M(bool mock_data) : mock_data(mock_data) {
+NEO6M::NEO6M(bool enabled) : mock_data(!enabled) {
 	if (mock_data) {
 		rmc.valid = true;
 		std::thread(&NEO6M::loop, this).detach();
@@ -129,7 +128,7 @@ void NEO6M::loop() {
 Vec2 NEO6M::get_location() const {
 	std::lock_guard<std::mutex> lock(data_mutex);
 	if (!rmc.valid) {
-		log(get_current_time()  + ": GPS has no fix", LogLevel::Warning, log_name);
+		log(get_current_time() + ": GPS has no fix", LogLevel::Warning, log_name);
 	}
 
 	return location;

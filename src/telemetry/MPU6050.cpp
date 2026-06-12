@@ -17,7 +17,7 @@
 
 namespace telemetry {
 
-MPU6050::MPU6050(bool mock_data) : mock_data(mock_data) {
+MPU6050::MPU6050(bool enabled) : mock_data(!enabled) {
 	if (mock_data) {
 		available = true;
 		std::thread(&MPU6050::loop, this).detach();
@@ -200,8 +200,8 @@ void MPU6050::loop() {
 	if (mock_data) {
 		std::mt19937 rng(std::random_device{}());
 
-		std::normal_distribution<double> accel_noise(0.0, 0.003);
-		std::normal_distribution<double> gyro_noise(0.0, 0.001);
+		std::normal_distribution<double> accel_noise(0.0, 0.1);
+		std::normal_distribution<double> gyro_noise(0.0001, 0.004);
 
 		while (true) {
 			{
@@ -236,16 +236,20 @@ void MPU6050::loop() {
 			std::optional<Eigen::Vector3i> raw_accel = read_raw_accel();
 			std::optional<Eigen::Vector3i> raw_gyro = read_raw_gyro();
 
-			std::lock_guard<std::mutex> lock(data_mutex);
-
-			if (raw_accel) {
-				accel = calc_accel(raw_accel->cast<double>());
+			if (!raw_accel || !raw_gyro) {
+				std::this_thread::sleep_for(std::chrono::milliseconds(100));
+				continue;
 			}
 
-			if (raw_gyro)
-				gyro = calc_gyro(raw_gyro->cast<double>());
+			Vec3 new_accel = calc_accel(raw_accel->cast<double>());
+			Vec3 new_gyro = calc_gyro(raw_gyro->cast<double>());
 
-			available = true;
+			{
+				std::lock_guard<std::mutex> lock(data_mutex);
+				accel = new_accel;
+				gyro = new_gyro;
+				available = true;
+			}
 		} else {
 			log("GPIO interrupt wait failed", LogLevel::Error, log_name);
 		}

@@ -52,7 +52,7 @@ namespace telemetry {
 
 class AK09911C {
   public:
-	AK09911C(bool mock_data = false);
+	AK09911C(bool enabled = true);
 
 	Vec3 get_flux() const;
 	double get_yaw() const;

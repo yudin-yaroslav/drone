@@ -5,9 +5,11 @@
 
 #pragma once
 
-#include "sensor.hpp"
+#include "utils.hpp"
 #include <atomic>
 #include <cstdint>
+#include <mutex>
+#include <optional>
 
 namespace telemetry {
 
@@ -33,48 +35,44 @@ namespace telemetry {
 #define BMP180_OSR_4 0b10
 #define BMP180_OSR_8 0b11
 
-#define SEA_LEVEL_PRESSURE 1019.3
-
-class BMP180 : public Sensor {
+class BMP180 {
   public:
-	BMP180(bool run_update_thread = true);
-	bool reset() override;
+	BMP180(bool enabled = true);
 
-	const double get_temperature() const;
-	const double get_pressure() const;
-	const double get_altitude();
-
-	void print_calib();
+	double get_temperature() const;
+	double get_pressure() const;
+	double get_altitude();
 
   private:
 	void read_calib();
 
-	void read_raw_temperature();
-	void read_raw_pressure();
+	std::optional<uint32_t> read_raw_temperature();
+	std::optional<uint32_t> read_raw_pressure();
 
-	void calc_temperature();
-	void calc_pressure();
+	long calc_temperature(uint32_t UT);
+	long calc_pressure(uint32_t UT, uint32_t UP);
 
-	void update();
+	void loop();
 
 	int f_dev;
+	std::atomic<bool> available = false;
+	bool mock_data;
 
 	inline static constexpr uint8_t osr = BMP180_OSR_8;
-	inline static constexpr int delays[4] = {5, 8, 14, 26};
+	static constexpr std::string_view log_name = "BMP180";
 
-	uint32_t MSB, LSB, XLSB;
-	uint32_t UT, UP;
+	struct Calibration {
+		int16_t AC1, AC2, AC3;
+		uint16_t AC4, AC5, AC6;
+		int16_t B1, B2;
+		int16_t MB, MC, MD;
+	};
 
-	int16_t AC1, AC2, AC3;
-	uint16_t AC4, AC5, AC6;
-	int16_t B1, B2;
-	int16_t MB, MC, MD;
+	Calibration calib{};
 
-	int32_t X1, X2, X3;
-	int32_t B3, B5, B6;
-	uint32_t B4, B7;
-
-	std::atomic<long> T{0}, p{0};
+	mutable std::mutex data_mutex;
+	long temperature{0};
+	long pressure{0};
 };
 
 } // namespace telemetry

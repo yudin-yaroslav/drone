@@ -25,7 +25,7 @@ struct RMC {
 
 class NEO6M {
   public:
-	NEO6M(bool mock_data = false);
+	NEO6M(bool enabled = true);
 
 	Vec2 get_location() const;
 	bool get_valid() const {

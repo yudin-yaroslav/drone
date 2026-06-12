@@ -22,6 +22,7 @@ using Vec2 = Eigen::Vector2d;
 
 #define GRAVITY_ACCEL 9.80665
 #define MAG_DECLINATION 0.10802
+#define SEA_LEVEL_PRESSURE 1015
 
 enum class LogLevel { Debug, Info, Warning, Error };
 
@@ -42,7 +43,7 @@ inline void log(const std::string &msg, LogLevel level = LogLevel::Debug, const 
 	}
 
 	if (!logname.empty()) {
-		cout << std::left << std::setw(10) << (std::string(logname) + ":");
+		cout << std::left << std::setw(16) << (std::string(logname) + ":");
 	}
 	cout << msg << "\033[0m" << endl;
 
