@@ -2,6 +2,7 @@
 #include "BMP180.hpp"
 #include "MPU6050.hpp"
 #include "NEO6M.hpp"
+#include "esc_controller.hpp"
 #include "madgwick.hpp"
 #include "pwm_manager.hpp"
 #include "radio.hpp"
@@ -27,30 +28,28 @@ int main() {
 	NEO6M gps{RPI_HARDWARE};
 	BMP180 barometer{RPI_HARDWARE};
 
-	if (!CALIBRATED) {
-		accel_gyro.calibrate_accel(true, false);
-		magnetometer.calibrate_flux(true, false);
-	}
-
 	// filters
-	Madgwick madgwick{0.1, 0.005};
-	madgwick.attach_accel_gyro(&accel_gyro);
-	madgwick.attach_magnetometer(&magnetometer);
+	Madgwick madgwick{0.1, 0.05, &accel_gyro, &magnetometer};
 
 	// motors
 	PWMManager pwm_manager{RPI_HARDWARE};
 	ServoManager servo_manager{&pwm_manager, {0, 1}};
 	ESCManager esc_manager{&pwm_manager, {4, 5, 6, 7}};
-
-	if (!CALIBRATED) {
-		esc_manager.arm_all();
-	}
+	ESCController esc_pid{&madgwick};
 
 	// communication
 	UDPClient udp{"192.168.0.101", 5005, true};
 	RadioClient radio{22, 0, RPI_HARDWARE};
-
 	State state;
+
+	if (!CALIBRATED) {
+		accel_gyro.calibrate_accel(true, false);
+		magnetometer.calibrate_flux(true, false);
+		esc_manager.calibrate_all();
+	}
+	if (RPI_HARDWARE) {
+		esc_manager.arm_all();
+	}
 
 	while (true) {
 		std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -71,7 +70,7 @@ int main() {
 		udp.send(json_payload.data(), json_payload.size());
 		radio.send(json_payload.data(), json_payload.size());
 
-		print_state(state);
+		// print_state(state);
 	}
 
 	return 0;

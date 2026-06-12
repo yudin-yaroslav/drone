@@ -201,7 +201,7 @@ void MPU6050::loop() {
 		std::mt19937 rng(std::random_device{}());
 
 		std::normal_distribution<double> accel_noise(0.0, 0.1);
-		std::normal_distribution<double> gyro_noise(0.0001, 0.004);
+		std::normal_distribution<double> gyro_noise(0.0, 0.004);
 
 		while (true) {
 			{

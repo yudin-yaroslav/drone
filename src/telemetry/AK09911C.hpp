@@ -2,8 +2,6 @@
 //
 // See the datasheet:
 // https://www.allelcoelec.com/datasheets.b7/AK09911C.pdf?srsltid=AfmBOopB7wUiz_fYuzZHQEyx_0QNx4thF6Imxj84beRCzpXRru6FTRlx
-//
-// BUG: completely unstable compass readings
 
 #pragma once
 

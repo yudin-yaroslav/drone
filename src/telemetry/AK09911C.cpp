@@ -146,7 +146,7 @@ void AK09911C::loop() {
 
 		std::normal_distribution<double> flux_noise(0.0, 0.5);
 
-		const Vec3 earth_field(20.0, 0.0, -45.0);
+		const Vec3 earth_field(0.0, 20.0, -45.0);
 
 		while (true) {
 			{

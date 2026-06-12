@@ -16,18 +16,9 @@ using namespace std::chrono;
 
 namespace filters {
 
-Madgwick::Madgwick(double beta_accel, double beta_mag) : beta_accel(beta_accel), beta_mag(beta_mag) {
+Madgwick::Madgwick(double beta_accel, double beta_mag, telemetry::MPU6050 *accel_gyro, telemetry::AK09911C *magnetometer)
+	: beta_accel(beta_accel), beta_mag(beta_mag), accel_gyro(accel_gyro), magnetometer(magnetometer) {
 	std::thread(&Madgwick::loop, this).detach();
-}
-
-void Madgwick::attach_accel_gyro(telemetry::MPU6050 *new_accel_gyro) {
-	std::lock_guard lock(data_mutex);
-	accel_gyro = new_accel_gyro;
-}
-
-void Madgwick::attach_magnetometer(telemetry::AK09911C *new_magnetometer) {
-	std::lock_guard lock(data_mutex);
-	magnetometer = new_magnetometer;
 }
 
 Eigen::Matrix<double, 3, 1> Madgwick::calc_func_accel(const Quat &q, const Vec3 &a) {
@@ -112,12 +103,12 @@ void Madgwick::loop() {
 
 		double adaptive_beta_accel = get_adaptive_beta_accel(accel);
 
-		if (accel.norm() > 1e6)
+		if (accel.norm() > 1e-6)
 			accel.normalize();
 		else
 			accel.setZero();
 
-		if (mag.norm() > 1e6)
+		if (mag.norm() > 1e-6)
 			mag.normalize();
 		else
 			mag.setZero();
@@ -168,6 +159,16 @@ void Madgwick::loop() {
 const Quat Madgwick::get_orient() const {
 	std::lock_guard lock(data_mutex);
 	return orient;
+}
+
+const Vec2 Madgwick::get_tilt() const {
+	std::lock_guard lock(data_mutex);
+
+	double roll = std::atan2(2.0 * (orient.w() * orient.x() + orient.y() * orient.z()),
+							 1.0 - 2.0 * (orient.x() * orient.x() + orient.y() * orient.y()));
+	double pitch = std::asin(2.0 * (orient.w() * orient.y() - orient.z() * orient.x()));
+
+	return {roll, pitch};
 }
 
 } // namespace filters

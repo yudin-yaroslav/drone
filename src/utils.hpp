@@ -137,3 +137,11 @@ static std::string read_serial_line(int fd) {
 
 	return line;
 }
+
+inline double wrap_angle(double a) {
+	while (a > M_PI)
+		a -= 2.0 * M_PI;
+	while (a < -M_PI)
+		a += 2.0 * M_PI;
+	return a;
+}

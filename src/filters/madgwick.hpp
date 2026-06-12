@@ -10,13 +10,11 @@ namespace filters {
 
 class Madgwick {
   public:
-	Madgwick(double beta_accel, double beta_mag);
+	Madgwick(double beta_accel, double beta_mag, telemetry::MPU6050 *accel_gyro, telemetry::AK09911C *magnetometer);
 
 	void loop();
 	const Quat get_orient() const;
-
-	void attach_accel_gyro(telemetry::MPU6050 *new_accel_gyro);
-	void attach_magnetometer(telemetry::AK09911C *new_magnetometer);
+	const Vec2 get_tilt() const;
 
   private:
 	telemetry::MPU6050 *accel_gyro = nullptr;

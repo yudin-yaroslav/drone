@@ -58,7 +58,7 @@ class BMP180 {
 	std::atomic<bool> available = false;
 	bool mock_data;
 
-	inline static constexpr uint8_t osr = BMP180_OSR_8;
+	static constexpr uint8_t osr = BMP180_OSR_8;
 	static constexpr std::string_view log_name = "BMP180";
 
 	struct Calibration {
