@@ -30,45 +30,65 @@ void ESCManager::set_throttle(int channel_index, double coeff) {
 
 void ESCManager::disable_channel(int channel_index) { pwm->set_pwm_off(channels.at(channel_index)); }
 
-void ESCManager::arm(int channel_index) {
-	log("Arming ESC", LogLevel::Info, log_name);
+void ESCManager::normal_startup(int channel_index) {
+	std::string input_buffer;
+
+	log("Starting Normal Start-up Sequence", LogLevel::Info, log_name);
+
+	// 1. Move throttle stick to bottom position
 	set_throttle(channel_index, 0.0);
-	std::this_thread::sleep_for(std::chrono::seconds(1));
-	log("ESC armed", LogLevel::Info, log_name);
+	log("Throttle set to minimum (0.0).", LogLevel::Info, log_name);
+
+	// 2. Connect ESC with battery
+	log("Connect ESC power (battery) now.", LogLevel::Info, log_name);
+	log("You should hear short beeps (LiPo cells) followed by a readiness tone (long/short).", LogLevel::Info, log_name);
+	log("Press Enter once the ESC is ready...", LogLevel::Info, log_name);
+
+	std::getline(std::cin, input_buffer);
+
+	log("Normal start-up complete. ESC is ready for working now.", LogLevel::Info, log_name);
 }
 
 void ESCManager::calibrate(int channel_index) {
 	std::string input_buffer;
 
 	disable_channel(channel_index);
-	log("Disconnect ESC power and press Enter", LogLevel::Info, log_name);
+
+	log("Disconnect ESC power and press Enter to begin calibration...",
+		LogLevel::Info, log_name);
+
 	std::getline(std::cin, input_buffer);
 	if (!input_buffer.empty()) {
 		return;
 	}
 
+	// 1. Move throttle stick to top position
 	set_throttle(channel_index, 1.0);
-	log("Applying maximum throttle and reconnect ESC power. Wait for calibration tones, then press Enter", LogLevel::Info,
-		log_name);
+
+	log("Maximum throttle active. Connect ESC power now.",
+		LogLevel::Info, log_name);
+	log("Wait ~2 seconds for 2 short 'BEEP-BEEP' (full throttle memorized).",
+		LogLevel::Info, log_name);
+	log("Press Enter IMMEDIATELY after hearing 'BEEP-BEEP'...",
+		LogLevel::Info, log_name);
 
 	std::getline(std::cin, input_buffer);
 	if (!input_buffer.empty()) {
 		return;
 	}
 
-	log("Calibration sequence started", LogLevel::Info, log_name);
+	// 2. Move throttle stick to bottom position
+	log("Switching to minimum throttle signal (0.0).",
+		LogLevel::Info, log_name);
 	set_throttle(channel_index, 0.0);
-	std::this_thread::sleep_for(std::chrono::seconds(7));
 
-	log("Waiting for calibration confirmation", LogLevel::Info, log_name);
-	std::this_thread::sleep_for(std::chrono::seconds(5));
+	// 3. Wait for zero throttle memorized & readiness tones
+	log("Waiting for ESC calibration confirmation...",
+		LogLevel::Info, log_name);
+	
+	std::this_thread::sleep_for(std::chrono::seconds(4));
 
-	disable_channel(channel_index);
-	log("Calibration complete, disabling output", LogLevel::Info, log_name);
-	std::this_thread::sleep_for(std::chrono::seconds(2));
-
-	arm(channel_index);
-	log("ESC calibration successful", LogLevel::Info, log_name);
+	log("Calibration sequence finished. ESC is ready for working now.",
+		LogLevel::Info, log_name);
 }
-
 } // namespace motors

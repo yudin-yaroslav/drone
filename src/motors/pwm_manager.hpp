@@ -44,7 +44,7 @@ class ESCManager {
 	ESCManager(PWMManager *pwm, std::vector<int> channels) : pwm(pwm), channels(std::move(channels)) {};
 
 	void calibrate(int channel_index);
-	void arm(int channel_index);
+	void normal_startup(int channel_index);
 
 	void set_throttle(int channel_index, double coeff);
 
