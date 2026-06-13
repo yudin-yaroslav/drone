@@ -98,8 +98,12 @@ void Madgwick::loop() {
 
 		Vec3 accel = accel_gyro->get_accel();	 // a
 		Vec3 gyro = accel_gyro->get_gyro();		 // w
-		Vec3 mag_raw = magnetometer->get_flux(); // m
-		Vec3 mag(-mag_raw.y(), mag_raw.x(), mag_raw.z());
+		Vec3 mag = magnetometer->get_flux();     // m
+
+		accel = Vec3(accel.x(), -accel.y(), -accel.z());
+		gyro  = Vec3(gyro.x(),  -gyro.y(),  -gyro.z());
+		mag   = Vec3(mag.x(),   -mag.y(),   -mag.z());
+		mag   = Vec3(-mag.y(), mag.x(), mag.z());
 
 		double adaptive_beta_accel = get_adaptive_beta_accel(accel);
 

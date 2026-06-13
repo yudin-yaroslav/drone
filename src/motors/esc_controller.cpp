@@ -2,7 +2,15 @@
 
 namespace motors {
 
-void ESCController::set_target_tilt(const Vec2 &tilt) { target_tilt = tilt; }
+void ESCController::set_target_tilt(const Vec2 &tilt) {
+	std::lock_guard lock(data_mutex);
+	target_tilt = tilt; 
+}
+
+Vec2 ESCController::get_correction() {
+	std::lock_guard lock(data_mutex);
+	return correction;
+}
 
 void ESCController::loop() {
 	using clock = std::chrono::steady_clock;
@@ -39,8 +47,10 @@ void ESCController::loop() {
 
 		prev_error = error;
 
-		Vec2 correction = P + I + D;
-		cout << "BRUH " << correction.x() << " " << correction.y() << endl;
+		{
+			std::lock_guard lock(data_mutex);
+			correction = P + I + D;
+		}
 
 		std::this_thread::sleep_for(std::chrono::milliseconds(10));
 	}

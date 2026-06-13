@@ -32,7 +32,7 @@ class Madgwick {
 	const double beta_accel;
 	const double beta_mag;
 
-	Quat orient{0.0, 1.0, 0.0, 0.0};
+	Quat orient{1.0, 0.0, 0.0, 0.0};
 };
 
 } // namespace filters

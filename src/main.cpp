@@ -18,18 +18,18 @@ using namespace filters;
 using namespace communication;
 using namespace motors;
 
-#define RPI_HARDWARE false
+#define RPI_HARDWARE true
 #define CALIBRATED true
 
 int main() {
 	// telemetry
 	MPU6050 accel_gyro{RPI_HARDWARE};
 	AK09911C magnetometer{RPI_HARDWARE};
-	NEO6M gps{RPI_HARDWARE};
+	// NEO6M gps{RPI_HARDWARE};
 	BMP180 barometer{RPI_HARDWARE};
 
 	// filters
-	Madgwick madgwick{0.1, 0.05, &accel_gyro, &magnetometer};
+	Madgwick madgwick{0.1, 0.01, &accel_gyro, &magnetometer};
 
 	// motors
 	PWMManager pwm_manager{RPI_HARDWARE};
@@ -39,7 +39,7 @@ int main() {
 
 	// communication
 	UDPClient udp{"192.168.0.101", 5005, true};
-	RadioClient radio{22, 0, RPI_HARDWARE};
+	// RadioClient radio{22, 0, RPI_HARDWARE};
 	State state;
 
 	if (!CALIBRATED) {
@@ -47,9 +47,9 @@ int main() {
 		magnetometer.calibrate_flux(true, false);
 		esc_manager.calibrate_all();
 	}
-	if (RPI_HARDWARE) {
-		esc_manager.arm_all();
-	}
+	// if (RPI_HARDWARE) {
+	// 	esc_manager.arm_all();
+	// }
 
 	while (true) {
 		std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -57,7 +57,7 @@ int main() {
 		state.orientation = madgwick.get_orient();
 		// state.position = kalman.get_position();
 		// state.location_optical = optical_flow.get_location();
-		state.location_gps = gps.get_location();
+		// state.location_gps = gps.get_location();
 		state.altitude_barometer = barometer.get_altitude();
 		state.angular_velocity_gyro = accel_gyro.get_gyro();
 		state.acceleration_accel = accel_gyro.get_accel();
@@ -68,7 +68,9 @@ int main() {
 		std::string json_payload = communication::serialize_to_json(state);
 
 		udp.send(json_payload.data(), json_payload.size());
-		radio.send(json_payload.data(), json_payload.size());
+		// radio.send(json_payload.data(), json_payload.size());
+
+		cout << esc_pid.get_correction() << endl;
 
 		// print_state(state);
 	}
