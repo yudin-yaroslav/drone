@@ -18,7 +18,7 @@ using namespace filters;
 using namespace communication;
 using namespace motors;
 
-#define RPI_HARDWARE true
+#define RPI_HARDWARE false
 #define CALIBRATED true
 
 int main() {
@@ -35,7 +35,7 @@ int main() {
 	PWMManager pwm_manager{RPI_HARDWARE};
 	ServoManager servo_manager{&pwm_manager, {0, 1}};
 	ESCManager esc_manager{&pwm_manager, {4, 5, 6, 7}};
-	ESCController esc_pid{&madgwick};
+	ESCController esc_pid{&madgwick, &esc_manager};
 
 	// communication
 	UDPClient udp{"192.168.0.101", 5005, true};
@@ -45,8 +45,8 @@ int main() {
 	if (!CALIBRATED) {
 		accel_gyro.calibrate_accel(true, false);
 		magnetometer.calibrate_flux(true, false);
-		esc_manager.calibrate_all();
 	}
+	esc_manager.calibrate_all();
 	// if (RPI_HARDWARE) {
 	// 	esc_manager.arm_all();
 	// }
@@ -69,8 +69,6 @@ int main() {
 
 		udp.send(json_payload.data(), json_payload.size());
 		// radio.send(json_payload.data(), json_payload.size());
-
-		cout << esc_pid.get_correction() << endl;
 
 		// print_state(state);
 	}
