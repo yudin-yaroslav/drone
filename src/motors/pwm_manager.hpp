@@ -62,6 +62,18 @@ class ESCManager {
 	}
 	void calibrate_all();
 	void arm_all();
+	
+	void test_esc(double max_throttle) {
+		max_throttle = std::clamp(max_throttle, 0.0, 1.0);
+	
+		for (double throttle = 0.0; throttle <= max_throttle + 1e-9; throttle += 0.1) {
+			set_throttle_all(throttle);
+			std::cout << "Throttle: " << throttle << '\n';
+			std::this_thread::sleep_for(std::chrono::seconds(2));
+		}
+	
+		set_throttle_all(0.0);
+	}
 
   private:
 	void disable_channel(int channel) { pwm->set_pwm_off(channel); }

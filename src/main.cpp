@@ -10,6 +10,7 @@
 #include "radio.hpp"
 #include "state.hpp"
 #include "udp.hpp"
+#include <csignal>
 
 using namespace std;
 using namespace telemetry;
@@ -21,20 +22,15 @@ using namespace motors;
 #define SENSORS_CALIBRATED true
 #define ESC_CALIBRATED true
 
-void test_esc(ESCManager* esc, double max_throttle)
-{
-	max_throttle = std::clamp(max_throttle, 0.0, 1.0);
+std::atomic<bool> running = true;
 
-	for (double throttle = 0.0; throttle <= max_throttle + 1e-9; throttle += 0.1) {
-		esc->set_throttle_all(throttle);
-		std::cout << "Throttle: " << throttle << '\n';
-		std::this_thread::sleep_for(std::chrono::seconds(2));
-	}
-
-	esc->set_throttle_all(0.0);
+void signal_handler(int) {
+	running = false;
 }
 
 int main() {
+	std::signal(SIGINT, signal_handler);
+
 	ExceptionChannel exception_channel;
 	State state{};
 
@@ -54,7 +50,7 @@ int main() {
 	ESCManager esc_manager{&pwm_manager, {0, 1, 2, 3}};
 
 	// Filters
-	Madgwick madgwick{0.1, 0.01, &accel_gyro, &magnetometer, exception_channel};
+	Madgwick madgwick{0.1, 0.05, &accel_gyro, &magnetometer, exception_channel};
 
 	// Control
 	ESCController esc_pid{&madgwick, &esc_manager, exception_channel};
@@ -73,9 +69,8 @@ int main() {
 	}
 
 	double speed = 0.0;
-	std::string inp;
 
-	while (true) {
+	while (running) {
 		std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
 		while (auto eptr = exception_channel.pop()) {
@@ -98,26 +93,9 @@ int main() {
 		udp.send(json_payload.data(), json_payload.size());
 		// radio.send(json_payload.data(), json_payload.size());
 
-		// print_state(state);
+		print_state(state);
 
 		esc_manager.set_throttle_all(speed);
-
-		std::getline(std::cin, inp);
-		if (inp == "q") {
-			speed -= 0.1;
-			std::cout << "speed = " << speed << "\n";
-		} else if (inp == "e") {
-			speed += 0.1;
-			std::cout << "speed = " << speed << "\n";
-		} else if (inp == "d") {
-			speed += 0.01;
-			std::cout << "speed = " << speed << "\n";
-		} else if (inp == "a") {
-			speed -= 0.01;
-			std::cout << "speed = " << speed << "\n";
-		} else if (inp == "stop") {
-			break;
-		}
 	}
 
 	return 0;

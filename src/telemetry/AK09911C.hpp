@@ -56,7 +56,7 @@ class AK09911C {
 	Vec3 calc_flux(Vec3 raw_flux) const;
 	void loop(std::stop_token st);
 
-	int f_dev;
+	int f_dev{-1};
 	std::atomic<bool> calibrated = false;
 	std::atomic<bool> available = false;
 	std::atomic<bool> mock_data;

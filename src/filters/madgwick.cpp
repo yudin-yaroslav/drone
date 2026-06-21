@@ -8,6 +8,8 @@
 //   AK09911C +X and MPU6050 +Y are collinear.
 //   AK09911C +Y and MPU6050 +X are collinear.
 
+// TODO: initialize with high sensitivity to accel and magnetometer
+
 #include "madgwick.hpp"
 
 using namespace std::chrono;
@@ -81,6 +83,8 @@ void Madgwick::loop(std::stop_token st) {
 	try {
 		std::this_thread::sleep_for(std::chrono::seconds(1));
 
+		auto startup_time = steady_clock::now();
+
 		while (!st.stop_requested()) {
 			static auto last_start = steady_clock::now();
 			auto now = steady_clock::now();
@@ -106,7 +110,16 @@ void Madgwick::loop(std::stop_token st) {
 			mag = Vec3(mag.x(), -mag.y(), -mag.z());
 			mag = Vec3(-mag.y(), mag.x(), mag.z());
 
+
+			double elapsed = duration<double>(now - startup_time).count();
+
 			double adaptive_beta_accel = get_adaptive_beta_accel(accel);
+			double adaptive_beta_mag = beta_mag;
+
+			if (elapsed < 5.0) {
+				adaptive_beta_mag = beta_mag * 40.0;
+				adaptive_beta_accel = adaptive_beta_accel * 20.0;
+			}
 
 			if (accel.norm() > 1e-6)
 				accel.normalize();
@@ -149,7 +162,7 @@ void Madgwick::loop(std::stop_token st) {
 			orient_dot_estimated.coeffs() = 0.5 * (orient * gyro_quat).coeffs();
 
 			Eigen::Vector4d orient_dot_total =
-				orient_dot_estimated.coeffs() - (adaptive_beta_accel * grad_a_xyzw) - (beta_mag * grad_m_xyzw);
+				orient_dot_estimated.coeffs() - (adaptive_beta_accel * grad_a_xyzw) - (adaptive_beta_mag * grad_m_xyzw);
 
 			{
 				std::lock_guard lock(data_mutex);

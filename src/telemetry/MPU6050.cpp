@@ -22,12 +22,12 @@ MPU6050::MPU6050(bool enabled, ExceptionChannel &exception_channel) : mock_data(
 		throw std::runtime_error(format_log("Address not found on I2C bus", LogLevel::Error, log_name));
 	}
 
-	int wia = i2c_smbus_read_byte_data(f_dev, wia);
-	if (wia < 0) {
+	const int who_am_i = i2c_smbus_read_byte_data(f_dev, wia_addr);
+	if (who_am_i < 0) {
 		throw std::runtime_error(format_log("Failed to communicate with MPU6050", LogLevel::Error, log_name));
 	}
 
-	if (static_cast<uint8_t>(wia) != addr) {
+	if (static_cast<std::uint8_t>(who_am_i) != addr) {
 		throw std::runtime_error(format_log("Address not found on I2C bus", LogLevel::Error, log_name));
 	}
 

@@ -49,36 +49,30 @@ ESCManager::~ESCManager() {
 void ESCManager::calibrate(int channel) {
 	cout << format_log("Starting calibration sequence", LogLevel::Info, log_name) << endl;
 
-	std::string input_buffer;
-
-	disable_channel(channel);
-
-	cout << format_log("Disconnect ESC power. Press Enter once the ESC is disconnected...", LogLevel::Info, log_name) << endl;
-
-	std::getline(std::cin, input_buffer);
-	if (!input_buffer.empty()) {
-		cout << format_log("ESC calibration terminated", LogLevel::Warning, log_name) << endl;
-		return;
-	}
+	std::string input;
 
 	set_throttle(channel, 1.0);
 
-<<<<<<< Updated upstream
-	cout << format_log("Connect ESC power. Press Enter once the ESC is connected...", LogLevel::Info, log_name) << endl;
+	cout << format_log("Disconnect ESC power. Press Enter once the ESC is disconnected...", LogLevel::Info, log_name) << endl;
+	std::getline(std::cin, input);
 
-	std::getline(std::cin, input_buffer);
-	if (!input_buffer.empty()) {
-		cout << format_log("ESC calibration terminated", LogLevel::Warning, log_name) << endl;
-		return;
-	}
-=======
-	log("Connect ESC power now, then wait for calibration tones.", LogLevel::Info, log_name);
-	std::this_thread::sleep_for(std::chrono::seconds(5));
->>>>>>> Stashed changes
+	cout << format_log(
+		"Connect ESC power NOW while throttle is MAX.\n"
+		"Wait until the ESCs finish their calibration tones,\n"
+		"then press Enter.",
+		LogLevel::Info,
+		log_name
+	) << endl;
+	std::getline(std::cin, input);
 
 	set_throttle(channel, 0.0);
-
-	std::this_thread::sleep_for(std::chrono::seconds(4));
+	
+	cout << format_log(
+		"Throttle set to MIN. Wait until startup is complete, then press Enter.",
+		LogLevel::Info,
+		log_name
+	) << endl;
+	std::getline(std::cin, input);
 
 	cout << format_log("Calibration complete.", LogLevel::Info, log_name) << endl;
 }
@@ -89,13 +83,8 @@ void ESCManager::arm(int channel) {
 	cout << format_log("Starting arming sequence", LogLevel::Info, log_name) << endl;
 
 	set_throttle(channel, 0.0);
-	cout << format_log("Connect ESC power. Press Enter once the ESC is connected...", LogLevel::Info, log_name) << endl;
 
-	std::getline(std::cin, input_buffer);
-	if (!input_buffer.empty()) {
-		cout << format_log("ESC arming terminated", LogLevel::Warning, log_name) << endl;
-		return;
-	}
+	std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
 	cout << format_log("Arming complete.", LogLevel::Info, log_name) << endl;
 }
@@ -108,7 +97,6 @@ void ESCManager::calibrate_all() {
 	set_throttle_all(1.0);
 
 	cout << format_log("Disconnect ESC power. Press Enter once the ESC is disconnected...", LogLevel::Info, log_name) << endl;
-
 	std::getline(std::cin, input);
 
 	cout << format_log(
@@ -118,17 +106,15 @@ void ESCManager::calibrate_all() {
 		LogLevel::Info,
 		log_name
 	) << endl;
-
 	std::getline(std::cin, input);
 
 	set_throttle_all(0.0);
 
-	log(
+	cout << format_log(
 		"Throttle set to MIN. Wait until startup is complete, then press Enter.",
 		LogLevel::Info,
 		log_name
-	);
-
+	) << endl;
 	std::getline(std::cin, input);
 
 	cout << format_log("Calibration complete.", LogLevel::Info, log_name) << endl;
@@ -140,13 +126,8 @@ void ESCManager::arm_all() {
 	cout << format_log("Starting arming sequence", LogLevel::Info, log_name) << endl;
 
 	set_throttle_all(0.0);
-	cout << format_log("Connect ESC power. Press Enter once the ESC is connected...", LogLevel::Info, log_name) << endl;
 
-	std::getline(std::cin, input_buffer);
-	if (!input_buffer.empty()) {
-		cout << format_log("ESC arming terminated", LogLevel::Warning, log_name) << endl;
-		return;
-	}
+	std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
 	cout << format_log("Arming complete.", LogLevel::Info, log_name) << endl;
 }

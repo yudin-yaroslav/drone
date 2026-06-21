@@ -49,7 +49,7 @@ class MPU6050 {
 	static constexpr std::uint8_t accel_config_addr = 0x1c;
 	static constexpr std::uint8_t reset = 0x68;
 	static constexpr std::uint8_t reset_bit = 0b00000111;
-	static constexpr std::uint8_t wia = 0x75;
+	static constexpr std::uint8_t wia_addr = 0x75;
 
 	static constexpr GyroRange gyro_range = GyroRange::Dps250;
 	static constexpr AccelRange accel_range = AccelRange::G4;

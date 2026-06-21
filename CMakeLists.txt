@@ -64,6 +64,7 @@ add_executable(${PROJECT_NAME}
 
 target_precompile_headers(${PROJECT_NAME} PRIVATE
 	src/pch.hpp
+	src/utils.hpp
 )
 
 target_include_directories(${PROJECT_NAME} PRIVATE

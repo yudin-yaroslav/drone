@@ -10,7 +10,6 @@ namespace telemetry {
 AK09911C::AK09911C(bool enabled, ExceptionChannel &exception_channel)
 	: exception_channel(exception_channel), mock_data(!enabled) {
 	if (mock_data) {
-		available = true;
 		worker = std::jthread(&AK09911C::loop, this);
 		return;
 	}
@@ -56,6 +55,8 @@ void AK09911C::loop(std::stop_token st) {
 		using namespace std::chrono_literals;
 
 		if (mock_data) {
+			available = true;
+
 			std::mt19937 rng(std::random_device{}());
 			std::normal_distribution<double> flux_noise(0.0, 0.5);
 
@@ -78,14 +79,15 @@ void AK09911C::loop(std::stop_token st) {
 		while (!st.stop_requested()) {
 			std::this_thread::sleep_for(1ms);
 
-			int st1 = i2c_smbus_read_byte_data(f_dev, st1);
-			if (st1 < 0) {
+			const int st1_read = i2c_smbus_read_byte_data(f_dev, st1);
+			if (st1_read < 0) {
 				cout << format_log("Failed to read ST1", LogLevel::Warning, log_name) << endl;
+				available = false;
 				std::this_thread::sleep_for(5ms);
 				continue;
 			}
 
-			if (!(st1 & (1 << drdy_bit))) {
+			if (!(st1_read & (1 << drdy_bit))) {
 				std::this_thread::sleep_for(1ms);
 				continue;
 			}
@@ -93,19 +95,22 @@ void AK09911C::loop(std::stop_token st) {
 			std::optional<Eigen::Vector3i> raw_flux = read_raw_flux();
 			if (!raw_flux) {
 				cout << format_log("Failed to read magnetic field data", LogLevel::Warning, log_name) << endl;
+				available = false;
 				std::this_thread::sleep_for(5ms);
 				continue;
 			}
 
-			int st2 = i2c_smbus_read_byte_data(f_dev, st2);
-			if (st2 < 0) {
+			const int st2_read = i2c_smbus_read_byte_data(f_dev, st2);
+			if (st2_read < 0) {
 				cout << format_log("Failed to read ST2", LogLevel::Warning, log_name) << endl;
+				available = false;
 				std::this_thread::sleep_for(5ms);
 				continue;
 			}
 
-			if (st2 & (1 << hofs_bit)) {
+			if (st2_read & (1 << hofs_bit)) {
 				cout << format_log("Magnetic overflow", LogLevel::Warning, log_name) << endl;
+				available = false;
 				std::this_thread::sleep_for(5ms);
 				continue;
 			}
