@@ -21,6 +21,19 @@ using namespace motors;
 #define SENSORS_CALIBRATED true
 #define ESC_CALIBRATED true
 
+void test_esc(ESCManager* esc, double max_throttle)
+{
+	max_throttle = std::clamp(max_throttle, 0.0, 1.0);
+
+	for (double throttle = 0.0; throttle <= max_throttle + 1e-9; throttle += 0.1) {
+		esc->set_throttle_all(throttle);
+		std::cout << "Throttle: " << throttle << '\n';
+		std::this_thread::sleep_for(std::chrono::seconds(2));
+	}
+
+	esc->set_throttle_all(0.0);
+}
+
 int main() {
 	ExceptionChannel exception_channel;
 	State state{};
@@ -37,8 +50,8 @@ int main() {
 
 	// Actuators
 	PWMManager pwm_manager{RPI_HARDWARE};
-	ServoManager servo_manager{&pwm_manager, {0, 1}};
-	ESCManager esc_manager{&pwm_manager, {4, 5, 6, 7}};
+	ServoManager servo_manager{&pwm_manager, {8, 9}};
+	ESCManager esc_manager{&pwm_manager, {0, 1, 2, 3}};
 
 	// Filters
 	Madgwick madgwick{0.1, 0.01, &accel_gyro, &magnetometer, exception_channel};
@@ -58,6 +71,9 @@ int main() {
 			esc_manager.arm_all();
 		}
 	}
+
+	double speed = 0.0;
+	std::string inp;
 
 	while (true) {
 		std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -83,6 +99,25 @@ int main() {
 		// radio.send(json_payload.data(), json_payload.size());
 
 		// print_state(state);
+
+		esc_manager.set_throttle_all(speed);
+
+		std::getline(std::cin, inp);
+		if (inp == "q") {
+			speed -= 0.1;
+			std::cout << "speed = " << speed << "\n";
+		} else if (inp == "e") {
+			speed += 0.1;
+			std::cout << "speed = " << speed << "\n";
+		} else if (inp == "d") {
+			speed += 0.01;
+			std::cout << "speed = " << speed << "\n";
+		} else if (inp == "a") {
+			speed -= 0.01;
+			std::cout << "speed = " << speed << "\n";
+		} else if (inp == "stop") {
+			break;
+		}
 	}
 
 	return 0;
