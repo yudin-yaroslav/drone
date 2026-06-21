@@ -3,16 +3,15 @@
 #include "AK09911C.hpp"
 #include "MPU6050.hpp"
 #include "utils.hpp"
-#include <Eigen/Dense>
 #include <Eigen/Geometry>
 
 namespace filters {
 
 class Madgwick {
   public:
-	Madgwick(double beta_accel, double beta_mag, telemetry::MPU6050 *accel_gyro, telemetry::AK09911C *magnetometer);
+	Madgwick(double beta_accel, double beta_mag, telemetry::MPU6050 *accel_gyro, telemetry::AK09911C *magnetometer,
+			 ExceptionChannel &exception_channel);
 
-	void loop();
 	const Quat get_orient() const;
 	const Vec2 get_tilt() const;
 
@@ -20,7 +19,7 @@ class Madgwick {
 	telemetry::MPU6050 *accel_gyro = nullptr;
 	telemetry::AK09911C *magnetometer = nullptr;
 
-	mutable std::mutex data_mutex;
+	void loop(std::stop_token st);
 
 	Eigen::Matrix<double, 3, 1> calc_func_accel(const Quat &q, const Vec3 &a);
 	Eigen::Matrix<double, 3, 1> calc_func_mag(const Quat &q, const Vec3 &b, const Vec3 &m);
@@ -33,6 +32,10 @@ class Madgwick {
 	const double beta_mag;
 
 	Quat orient{1.0, 0.0, 0.0, 0.0};
+	mutable std::mutex data_mutex;
+
+	std::jthread worker;
+	ExceptionChannel &exception_channel;
 };
 
 } // namespace filters

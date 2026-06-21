@@ -3,7 +3,7 @@
 
 void EllipsoidFitter::fit(const std::vector<Vec3> &points) {
 	if (points.size() < 9) {
-		log("Need at least 9 points", LogLevel::Error, log_name);
+		throw std::runtime_error(format_log("Need at least 9 points", LogLevel::Error, log_name));
 	}
 
 	Vec3 min_p = points.front();
@@ -62,7 +62,8 @@ void EllipsoidFitter::fit(const std::vector<Vec3> &points) {
 		}
 
 		if (!accepted) {
-			log("Line search failed to find a valid step at iteration " + std::to_string(iter), LogLevel::Warning, log_name);
+			throw std::runtime_error(format_log("Line search failed to find a valid step at iteration " + std::to_string(iter),
+												LogLevel::Warning, log_name));
 			break;
 		}
 
@@ -109,12 +110,9 @@ void EllipsoidFitter::test_ellipsoid_fitter() {
 
 	std::cout << "True b:\n" << b_true.transpose() << "\n\n";
 	std::cout << "Estimated b:\n" << b_est.transpose() << "\n\n";
-
 	std::cout << "True A:\n" << A_true << "\n\n";
 	std::cout << "Estimated A:\n" << A_est << "\n\n";
-
 	std::cout << "Bias error = " << (b_est - b_true).norm() << "\n";
-
 	std::cout << "A error = " << (A_est - A_true).norm() << "\n";
 }
 
@@ -134,7 +132,7 @@ double EllipsoidFitter::objective(const std::vector<Vec3> &points, const Vec3 &b
 Mat3 EllipsoidFitter::SPD_sqrt(const Mat3 &M) {
 	Eigen::SelfAdjointEigenSolver<Mat3> es(symmetrize(M));
 	if (es.info() != Eigen::Success) {
-		log("Eigen decomposition failed", LogLevel::Error, log_name);
+		throw std::runtime_error(format_log("Eigen decomposition failed", LogLevel::Error, log_name));
 	}
 
 	Eigen::Vector3d d = es.eigenvalues().cwiseMax(kEps).array().sqrt();
@@ -144,7 +142,7 @@ Mat3 EllipsoidFitter::SPD_sqrt(const Mat3 &M) {
 Mat3 EllipsoidFitter::SPD_invsqrt(const Mat3 &M) {
 	Eigen::SelfAdjointEigenSolver<Mat3> es(symmetrize(M));
 	if (es.info() != Eigen::Success) {
-		log("Eigen decomposition failed", LogLevel::Error, log_name);
+		throw std::runtime_error(format_log("Eigen decomposition failed", LogLevel::Error, log_name));
 	}
 
 	Eigen::Vector3d d = es.eigenvalues().cwiseMax(kEps).array().sqrt();
@@ -155,7 +153,7 @@ Mat3 EllipsoidFitter::SPD_invsqrt(const Mat3 &M) {
 Mat3 EllipsoidFitter::exp_SPD(const Mat3 &A) {
 	Eigen::SelfAdjointEigenSolver<Mat3> es(symmetrize(A));
 	if (es.info() != Eigen::Success) {
-		log("Eigen decomposition failed", LogLevel::Error, log_name);
+		throw std::runtime_error(format_log("Eigen decomposition failed", LogLevel::Error, log_name));
 	}
 
 	Eigen::Vector3d d = es.eigenvalues().array().exp();

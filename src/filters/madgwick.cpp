@@ -9,16 +9,16 @@
 //   AK09911C +Y and MPU6050 +X are collinear.
 
 #include "madgwick.hpp"
-#include <chrono>
-#include <thread>
 
 using namespace std::chrono;
 
 namespace filters {
 
-Madgwick::Madgwick(double beta_accel, double beta_mag, telemetry::MPU6050 *accel_gyro, telemetry::AK09911C *magnetometer)
-	: beta_accel(beta_accel), beta_mag(beta_mag), accel_gyro(accel_gyro), magnetometer(magnetometer) {
-	std::thread(&Madgwick::loop, this).detach();
+Madgwick::Madgwick(double beta_accel, double beta_mag, telemetry::MPU6050 *accel_gyro, telemetry::AK09911C *magnetometer,
+				   ExceptionChannel &exception_channel)
+	: beta_accel(beta_accel), beta_mag(beta_mag), accel_gyro(accel_gyro), magnetometer(magnetometer),
+	  exception_channel(exception_channel) {
+	worker = std::jthread(&Madgwick::loop, this);
 }
 
 Eigen::Matrix<double, 3, 1> Madgwick::calc_func_accel(const Quat &q, const Vec3 &a) {
@@ -77,86 +77,90 @@ double Madgwick::get_adaptive_beta_accel(const Vec3 &a) {
 	return adaptive_beta;
 }
 
-void Madgwick::loop() {
-	std::this_thread::sleep_for(std::chrono::seconds(1));
+void Madgwick::loop(std::stop_token st) {
+	try {
+		std::this_thread::sleep_for(std::chrono::seconds(1));
 
-	while (true) {
-		static auto last_start = steady_clock::now();
-		auto now = steady_clock::now();
-		double dt = duration<double>(now - last_start).count();
-		last_start = now;
+		while (!st.stop_requested()) {
+			static auto last_start = steady_clock::now();
+			auto now = steady_clock::now();
+			double dt = duration<double>(now - last_start).count();
+			last_start = now;
 
-		if (dt <= 0.0) {
+			if (dt <= 0.0) {
+				std::this_thread::sleep_for(std::chrono::milliseconds(10));
+				continue;
+			}
+
+			if (!accel_gyro || !magnetometer) {
+				std::this_thread::sleep_for(std::chrono::milliseconds(10));
+				continue;
+			}
+
+			Vec3 accel = accel_gyro->get_accel(); // a
+			Vec3 gyro = accel_gyro->get_gyro();	  // w
+			Vec3 mag = magnetometer->get_flux();  // m
+
+			accel = Vec3(accel.x(), -accel.y(), -accel.z());
+			gyro = Vec3(gyro.x(), -gyro.y(), -gyro.z());
+			mag = Vec3(mag.x(), -mag.y(), -mag.z());
+			mag = Vec3(-mag.y(), mag.x(), mag.z());
+
+			double adaptive_beta_accel = get_adaptive_beta_accel(accel);
+
+			if (accel.norm() > 1e-6)
+				accel.normalize();
+			else
+				accel.setZero();
+
+			if (mag.norm() > 1e-6)
+				mag.normalize();
+			else
+				mag.setZero();
+
+			Vec3 h = orient * mag;
+			double bx = std::sqrt(h.x() * h.x() + h.y() * h.y());
+			double bz = h.z();
+
+			Vec3 earth_mag(bx, 0, bz); // b
+
+			Eigen::Matrix<double, 3, 1> func_a = calc_func_accel(orient, accel);
+			Eigen::Matrix<double, 3, 4> Jacobian_a = calc_func_jacobian_accel(orient);
+			Eigen::Vector4d grad_a = Jacobian_a.transpose() * func_a;
+			Eigen::Vector4d grad_a_xyzw(grad_a(1), grad_a(2), grad_a(3), grad_a(0));
+
+			if (grad_a_xyzw.norm() > 1e-6)
+				grad_a_xyzw.normalize();
+			else
+				grad_a_xyzw.setZero();
+
+			Eigen::Matrix<double, 3, 1> func_m = calc_func_mag(orient, earth_mag, mag);
+			Eigen::Matrix<double, 3, 4> Jacobian_m = calc_func_jacobian_mag(orient, earth_mag);
+			Eigen::Vector4d grad_m = Jacobian_m.transpose() * func_m;
+			Eigen::Vector4d grad_m_xyzw(grad_m(1), grad_m(2), grad_m(3), grad_m(0));
+
+			if (grad_m_xyzw.norm() > 1e-6)
+				grad_m_xyzw.normalize();
+			else
+				grad_m_xyzw.setZero();
+
+			Quat gyro_quat(0, gyro.x(), gyro.y(), gyro.z());
+			Quat orient_dot_estimated;
+			orient_dot_estimated.coeffs() = 0.5 * (orient * gyro_quat).coeffs();
+
+			Eigen::Vector4d orient_dot_total =
+				orient_dot_estimated.coeffs() - (adaptive_beta_accel * grad_a_xyzw) - (beta_mag * grad_m_xyzw);
+
+			{
+				std::lock_guard lock(data_mutex);
+				orient.coeffs() += orient_dot_total * dt;
+				orient.normalize();
+			}
+
 			std::this_thread::sleep_for(std::chrono::milliseconds(10));
-			continue;
 		}
-
-		if (!accel_gyro || !magnetometer) {
-			std::this_thread::sleep_for(std::chrono::milliseconds(10));
-			continue;
-		}
-
-		Vec3 accel = accel_gyro->get_accel();	 // a
-		Vec3 gyro = accel_gyro->get_gyro();		 // w
-		Vec3 mag = magnetometer->get_flux();     // m
-
-		accel = Vec3(accel.x(), -accel.y(), -accel.z());
-		gyro  = Vec3(gyro.x(),  -gyro.y(),  -gyro.z());
-		mag   = Vec3(mag.x(),   -mag.y(),   -mag.z());
-		mag   = Vec3(-mag.y(), mag.x(), mag.z());
-
-		double adaptive_beta_accel = get_adaptive_beta_accel(accel);
-
-		if (accel.norm() > 1e-6)
-			accel.normalize();
-		else
-			accel.setZero();
-
-		if (mag.norm() > 1e-6)
-			mag.normalize();
-		else
-			mag.setZero();
-
-		Vec3 h = orient * mag;
-		double bx = std::sqrt(h.x() * h.x() + h.y() * h.y());
-		double bz = h.z();
-
-		Vec3 earth_mag(bx, 0, bz); // b
-
-		Eigen::Matrix<double, 3, 1> func_a = calc_func_accel(orient, accel);
-		Eigen::Matrix<double, 3, 4> Jacobian_a = calc_func_jacobian_accel(orient);
-		Eigen::Vector4d grad_a = Jacobian_a.transpose() * func_a;
-		Eigen::Vector4d grad_a_xyzw(grad_a(1), grad_a(2), grad_a(3), grad_a(0));
-
-		if (grad_a_xyzw.norm() > 1e-6)
-			grad_a_xyzw.normalize();
-		else
-			grad_a_xyzw.setZero();
-
-		Eigen::Matrix<double, 3, 1> func_m = calc_func_mag(orient, earth_mag, mag);
-		Eigen::Matrix<double, 3, 4> Jacobian_m = calc_func_jacobian_mag(orient, earth_mag);
-		Eigen::Vector4d grad_m = Jacobian_m.transpose() * func_m;
-		Eigen::Vector4d grad_m_xyzw(grad_m(1), grad_m(2), grad_m(3), grad_m(0));
-
-		if (grad_m_xyzw.norm() > 1e-6)
-			grad_m_xyzw.normalize();
-		else
-			grad_m_xyzw.setZero();
-
-		Quat gyro_quat(0, gyro.x(), gyro.y(), gyro.z());
-		Quat orient_dot_estimated;
-		orient_dot_estimated.coeffs() = 0.5 * (orient * gyro_quat).coeffs();
-
-		Eigen::Vector4d orient_dot_total =
-			orient_dot_estimated.coeffs() - (adaptive_beta_accel * grad_a_xyzw) - (beta_mag * grad_m_xyzw);
-
-		{
-			std::lock_guard lock(data_mutex);
-			orient.coeffs() += orient_dot_total * dt;
-			orient.normalize();
-		}
-
-		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+	} catch (...) {
+		exception_channel.push(std::current_exception());
 	}
 }
 

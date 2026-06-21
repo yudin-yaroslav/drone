@@ -14,13 +14,13 @@ namespace communication {
 
 class RadioClient {
   public:
+	static constexpr std::string log_name = "RF24";
+
 	RadioClient(uint16_t ce_pin, uint16_t csn_pin, bool enabled = true);
 
 	void send(const void *data, size_t len);
 
   private:
-	static constexpr std::string log_name = "RF24";
-
 	RF24 *radio = nullptr;
 	uint8_t address[6] = "NODE1";
 };

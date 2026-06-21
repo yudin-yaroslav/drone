@@ -1,14 +1,12 @@
 #include "udp.hpp"
 #include "utils.hpp"
-#include <stdexcept>
-#include <unistd.h>
 
 namespace communication {
 
 UDPClient::UDPClient(const char *ip_addr, uint16_t port, bool send_loopback) {
 	sock = socket(AF_INET, SOCK_DGRAM, 0);
 	if (sock < 0) {
-		log("TXSocket creation failed", LogLevel::Warning, log_name);
+		format_log("TXSocket creation failed", LogLevel::Warning, log_name);
 		return;
 	}
 

@@ -2,14 +2,20 @@
 
 #include "madgwick.hpp"
 #include "pwm_manager.hpp"
-#include <thread>
 
 namespace motors {
 
 class ESCController {
   public:
-	ESCController(filters::Madgwick *madgwick, ESCManager *esc_manager) : madgwick(madgwick), esc_manager(esc_manager) {
-		std::thread(&ESCController::loop, this).detach();
+	static constexpr double K_p = 0.2;
+	static constexpr double K_i = 0.0005;
+	static constexpr double K_d = 0.01;
+
+	static constexpr std::string_view log_name = "ESCController";
+
+	ESCController(filters::Madgwick *madgwick, ESCManager *esc_manager, ExceptionChannel &exception_channel)
+		: madgwick(madgwick), esc_manager(esc_manager), exception_channel(exception_channel) {
+		worker = std::jthread(&ESCController::loop, this);
 	}
 
 	void set_target_tilt(const Vec2 &tilt);
@@ -21,22 +27,19 @@ class ESCController {
   private:
 	Vec2 get_target_tilt();
 
-	void loop();
+	void loop(std::stop_token st);
 
 	filters::Madgwick *madgwick = nullptr;
 	ESCManager *esc_manager = nullptr;
-
-	static constexpr std::string_view log_name = "ESCController";
-	mutable std::mutex data_mutex;
 
 	Quat orient;
 	Vec2 target_tilt{Vec2::Zero()};
 	Vec2 correction{Vec2::Zero()};
 	double base_throttle{0.2};
+	mutable std::mutex data_mutex;
 
-	static constexpr double K_p = 0.2;
-	static constexpr double K_i = 0.0005;
-	static constexpr double K_d = 0.01;
+	std::jthread worker;
+	ExceptionChannel &exception_channel;
 };
 
 } // namespace motors

@@ -6,51 +6,45 @@
 #pragma once
 
 #include "utils.hpp"
-#include <atomic>
-#include <mutex>
-#include <optional>
-
-// I2C address
-#define AK09911C_ADDR 0x0D
-
-// WHO_AM_I
-#define AK09911C_WIA1 0x00
-#define AK09911C_WIA2 0x01
-#define AK09911C_WIA1_VALUE 0x48
-#define AK09911C_WIA2_VALUE 0x05
-
-// Status
-#define AK09911C_ST1 0x10
-#define AK09911C_ST2 0x18
-#define AK09911C_SRST_BIT 0
-#define AK09911C_DRDY_BIT 0
-#define AK09911C_HOFL_BIT 3
-
-// Data output
-#define AK09911C_HXL 0x11
-#define AK09911C_HXH 0x12
-#define AK09911C_HYL 0x13
-#define AK09911C_HYH 0x14
-#define AK09911C_HZL 0x15
-#define AK09911C_HZH 0x16
-
-// Control
-#define AK09911C_CNTL2 0x31
-#define AK09911C_CNTL3 0x32
-
-// Modes
-#define AK09911C_MODE_POWER_DOWN 0x00
-#define AK09911C_MODE_SINGLE_MEAS 0x01
-#define AK09911C_MODE_CONT_10HZ 0x02
-#define AK09911C_MODE_CONT_20HZ 0x04
-#define AK09911C_MODE_CONT_50HZ 0x06
-#define AK09911C_MODE_CONT_100HZ 0x08
 
 namespace telemetry {
 
 class AK09911C {
   public:
-	AK09911C(bool enabled = true);
+	static constexpr std::uint8_t addr = 0x0D;
+
+	static constexpr std::uint8_t wia1 = 0x00;
+	static constexpr std::uint8_t wia2 = 0x01;
+	static constexpr std::uint8_t wia1_value = 0x48;
+	static constexpr std::uint8_t wia2_value = 0x05;
+
+	static constexpr std::uint8_t st1 = 0x10;
+	static constexpr std::uint8_t st2 = 0x18;
+	static constexpr std::uint8_t srst_bit = 0;
+	static constexpr std::uint8_t drdy_bit = 0;
+	static constexpr std::uint8_t hofs_bit = 3;
+
+	static constexpr std::uint8_t hxl = 0x11;
+	static constexpr std::uint8_t hxh = 0x12;
+	static constexpr std::uint8_t hyl = 0x13;
+	static constexpr std::uint8_t hyh = 0x14;
+	static constexpr std::uint8_t hzl = 0x15;
+	static constexpr std::uint8_t hzh = 0x16;
+
+	static constexpr std::uint8_t cntl2 = 0x31;
+	static constexpr std::uint8_t cntl3 = 0x32;
+
+	static constexpr std::uint8_t mode_power_down = 0x00;
+	static constexpr std::uint8_t mode_single_meas = 0x01;
+	static constexpr std::uint8_t mode_cont_10hz = 0x02;
+	static constexpr std::uint8_t mode_cont_20hz = 0x04;
+	static constexpr std::uint8_t mode_cont_50hz = 0x06;
+	static constexpr std::uint8_t mode_cont_100hz = 0x08;
+
+	static constexpr std::string_view log_name = "AK09911C";
+
+	AK09911C(bool enabled, ExceptionChannel &exception_channel);
+	~AK09911C();
 
 	Vec3 get_flux() const;
 	double get_yaw() const;
@@ -59,17 +53,13 @@ class AK09911C {
 
   private:
 	std::optional<Eigen::Vector3i> read_raw_flux();
-
 	Vec3 calc_flux(Vec3 raw_flux) const;
-
-	void loop();
-
-	static constexpr std::string_view log_name = "AK09911C";
+	void loop(std::stop_token st);
 
 	int f_dev;
 	std::atomic<bool> calibrated = false;
 	std::atomic<bool> available = false;
-	bool mock_data;
+	std::atomic<bool> mock_data;
 
 	mutable std::mutex data_mutex;
 	Vec3 flux{Vec3::Zero()};
@@ -78,6 +68,9 @@ class AK09911C {
 	Vec3 b_flux;
 	void read_calib();
 	void write_calib();
+
+	std::jthread worker;
+	ExceptionChannel &exception_channel;
 };
 
 } // namespace telemetry

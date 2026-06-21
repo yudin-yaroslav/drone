@@ -1,3 +1,5 @@
+// TODO: save config files elsewhere, not in build/
+
 #include "AK09911C.hpp"
 #include "BMP180.hpp"
 #include "MPU6050.hpp"
@@ -9,50 +11,60 @@
 #include "state.hpp"
 #include "udp.hpp"
 
-#include <chrono>
-#include <thread>
-
 using namespace std;
 using namespace telemetry;
 using namespace filters;
 using namespace communication;
 using namespace motors;
 
-#define RPI_HARDWARE false
-#define CALIBRATED true
+#define RPI_HARDWARE true
+#define SENSORS_CALIBRATED true
+#define ESC_CALIBRATED true
 
 int main() {
-	// telemetry
-	MPU6050 accel_gyro{RPI_HARDWARE};
-	AK09911C magnetometer{RPI_HARDWARE};
-	// NEO6M gps{RPI_HARDWARE};
-	BMP180 barometer{RPI_HARDWARE};
+	ExceptionChannel exception_channel;
+	State state{};
 
-	// filters
-	Madgwick madgwick{0.1, 0.01, &accel_gyro, &magnetometer};
+	// Sensors
+	MPU6050 accel_gyro{RPI_HARDWARE, exception_channel};
+	AK09911C magnetometer{RPI_HARDWARE, exception_channel};
+	NEO6M gps{RPI_HARDWARE, exception_channel};
+	BMP180 barometer{RPI_HARDWARE, exception_channel};
 
-	// motors
+	// Communication
+	UDPClient udp{"192.168.0.101", 5005, true};
+	RadioClient radio{22, 0, RPI_HARDWARE};
+
+	// Actuators
 	PWMManager pwm_manager{RPI_HARDWARE};
 	ServoManager servo_manager{&pwm_manager, {0, 1}};
 	ESCManager esc_manager{&pwm_manager, {4, 5, 6, 7}};
-	ESCController esc_pid{&madgwick, &esc_manager};
 
-	// communication
-	UDPClient udp{"192.168.0.101", 5005, true};
-	// RadioClient radio{22, 0, RPI_HARDWARE};
-	State state;
+	// Filters
+	Madgwick madgwick{0.1, 0.01, &accel_gyro, &magnetometer, exception_channel};
 
-	if (!CALIBRATED) {
-		accel_gyro.calibrate_accel(true, false);
-		magnetometer.calibrate_flux(true, false);
+	// Control
+	ESCController esc_pid{&madgwick, &esc_manager, exception_channel};
+
+	if (RPI_HARDWARE) {
+		if (!SENSORS_CALIBRATED) {
+			accel_gyro.calibrate_accel(true, false);
+			magnetometer.calibrate_flux(true, false);
+		}
+
+		if (!ESC_CALIBRATED) {
+			esc_manager.calibrate_all();
+		} else {
+			esc_manager.arm_all();
+		}
 	}
-	esc_manager.calibrate_all();
-	// if (RPI_HARDWARE) {
-	// 	esc_manager.arm_all();
-	// }
 
 	while (true) {
 		std::this_thread::sleep_for(std::chrono::milliseconds(100));
+
+		while (auto eptr = exception_channel.pop()) {
+			rethrow_exception(*eptr);
+		}
 
 		state.orientation = madgwick.get_orient();
 		// state.position = kalman.get_position();

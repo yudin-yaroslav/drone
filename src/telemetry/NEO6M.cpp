@@ -1,8 +1,4 @@
 #include "NEO6M.hpp"
-#include <chrono>
-#include <random>
-#include <string>
-#include <thread>
 
 namespace telemetry {
 
@@ -37,7 +33,7 @@ RMC NEO6M::parse_rmc(const std::string &line) {
 	auto fields = split(line.substr(0, line.find('*')), ',');
 
 	if (fields.size() < 10)
-		log("Invalid RMC sentence", LogLevel::Error, log_name);
+		throw std::runtime_error(format_log("Invalid RMC sentence", LogLevel::Error, log_name));
 
 	RMC rmc{};
 
@@ -77,58 +73,69 @@ RMC NEO6M::parse_rmc(const std::string &line) {
 	return rmc;
 }
 
-NEO6M::NEO6M(bool enabled) : mock_data(!enabled) {
+NEO6M::NEO6M(bool enabled, ExceptionChannel &exception_channel) : mock_data(!enabled), exception_channel(exception_channel) {
 	if (mock_data) {
-		rmc.valid = true;
-		std::thread(&NEO6M::loop, this).detach();
+		worker = std::jthread(&NEO6M::loop, this);
 		return;
 	}
 
 	f_dev = open("/dev/ttyAMA0", O_RDONLY | O_NOCTTY);
 	if (f_dev < 0) {
-		log("Cannot open UART port", LogLevel::Error, log_name);
+		throw std::runtime_error(format_log("Cannot open UART port", LogLevel::Error, log_name));
 	}
 
-	std::thread(&NEO6M::loop, this).detach();
+	worker = std::jthread(&NEO6M::loop, this);
 }
 
-void NEO6M::loop() {
-	if (mock_data) {
-		std::mt19937 rng(std::random_device{}());
+NEO6M::~NEO6M() {
+	if (f_dev >= 0) {
+		close(f_dev);
+	}
+}
 
-		std::normal_distribution<double> location_noise(0.0, 0.05);
+void NEO6M::loop(std::stop_token st) {
+	try {
+		if (mock_data) {
+			rmc.valid = true;
 
-		while (true) {
-			{
-				std::lock_guard lock(data_mutex);
+			std::mt19937 rng(std::random_device{}());
 
-				location = Vec2(location_noise(rng), location_noise(rng));
+			std::normal_distribution<double> location_noise(0.0, 0.05);
+
+			while (!st.stop_requested()) {
+				{
+					std::lock_guard lock(data_mutex);
+
+					location = Vec2(location_noise(rng), location_noise(rng));
+				}
+
+				std::this_thread::sleep_for(std::chrono::milliseconds(10));
 			}
 
-			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+			return;
 		}
 
-		return;
-	}
+		while (!st.stop_requested()) {
+			std::string line = read_serial_line(f_dev);
 
-	while (true) {
-		std::string line = read_serial_line(f_dev);
+			if (line.starts_with("$GPRMC")) {
+				rmc = parse_rmc(line);
 
-		if (line.starts_with("$GPRMC")) {
-			rmc = parse_rmc(line);
+				std::lock_guard<std::mutex> lock(data_mutex);
+				location = {rmc.latitude, rmc.longitude};
+			}
 
-			std::lock_guard<std::mutex> lock(data_mutex);
-			location = {rmc.latitude, rmc.longitude};
+			std::this_thread::sleep_for(std::chrono::milliseconds(100));
 		}
-
-		std::this_thread::sleep_for(std::chrono::milliseconds(100));
+	} catch (...) {
+		exception_channel.push(std::current_exception());
 	}
 }
 
 Vec2 NEO6M::get_location() const {
 	std::lock_guard<std::mutex> lock(data_mutex);
 	if (!rmc.valid) {
-		log(get_current_time() + ": GPS has no fix", LogLevel::Warning, log_name);
+		cout << format_log(get_current_time() + ": GPS has no fix", LogLevel::Warning, log_name) << endl;
 	}
 
 	return location;

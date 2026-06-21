@@ -1,17 +1,6 @@
 #pragma once
 
-#include <Eigen/Dense>
-#include <fcntl.h>
-#include <fmt/format.h>
-#include <iomanip>
-#include <iostream>
-#include <termios.h>
-#include <unistd.h>
-
-extern "C" {
-#include <i2c/smbus.h>
-#include <linux/i2c-dev.h>
-}
+#include "pch.hpp"
 
 using std::cin, std::cout, std::endl;
 
@@ -24,32 +13,54 @@ using Vec2 = Eigen::Vector2d;
 #define MAG_DECLINATION 0.10802
 #define SEA_LEVEL_PRESSURE 1015
 
+class ExceptionChannel {
+	std::queue<std::exception_ptr> q;
+	std::mutex mtx;
+
+  public:
+	void push(std::exception_ptr e) {
+		std::lock_guard<std::mutex> lock(mtx);
+		q.push(e);
+	}
+
+	std::optional<std::exception_ptr> pop() {
+		std::lock_guard<std::mutex> lock(mtx);
+		if (q.empty()) {
+			return std::nullopt;
+		}
+		auto e = q.front();
+		q.pop();
+		return e;
+	}
+};
+
 enum class LogLevel { Debug, Info, Warning, Error };
 
-inline void log(const std::string &msg, LogLevel level = LogLevel::Debug, const std::string_view &logname = "") {
+inline std::string format_log(std::string_view msg, LogLevel level = LogLevel::Debug, std::string_view logname = "") {
+	std::ostringstream out;
+
 	switch (level) {
 	case LogLevel::Debug:
-		cout << "\x1B[90m";
+		out << "\x1B[90m";
 		break;
 	case LogLevel::Info:
-		cout << "\x1B[36m";
+		out << "\x1B[36m";
 		break;
 	case LogLevel::Warning:
-		cout << "\x1B[33m";
+		out << "\x1B[33m";
 		break;
 	case LogLevel::Error:
-		cout << "\x1B[31m";
+		out << "\x1B[31m";
 		break;
 	}
 
 	if (!logname.empty()) {
-		cout << std::left << std::setw(16) << (std::string(logname) + ":");
+		out << std::left << std::setw(16) << (std::string(logname) + ":");
 	}
-	cout << msg << "\033[0m" << endl;
 
-	if (level == LogLevel::Error) {
-		std::exit(EXIT_FAILURE);
-	}
+	out << msg << "\x1B[0m";
+
+	return out.str();
 }
 
 class EllipsoidFitter {
@@ -91,7 +102,7 @@ class EllipsoidFitter {
 	void compute_gradients(const std::vector<Vec3> &points, Vec3 &grad_b, Mat3 &grad_M) const;
 };
 
-static Mat3 rotation_from_to(const Vec3 &from, const Vec3 &to) {
+inline Mat3 rotation_from_to(const Vec3 &from, const Vec3 &to) {
 	Vec3 f = from.normalized();
 	Vec3 t = to.normalized();
 
@@ -115,7 +126,7 @@ static Mat3 rotation_from_to(const Vec3 &from, const Vec3 &to) {
 	return Eigen::AngleAxisd(angle, axis).toRotationMatrix();
 }
 
-static std::string read_serial_line(int fd) {
+inline std::string read_serial_line(int fd) {
 	std::string line;
 	char c;
 

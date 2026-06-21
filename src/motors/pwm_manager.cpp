@@ -18,7 +18,7 @@ void PWMManager::set_pwm(int channel, double min_us, double max_us, double coeff
 		return;
 
 	if (channel < 0 || channel > 15) {
-		log("Channel out of range (0-15)", LogLevel::Error, log_name);
+		throw std::runtime_error(format_log("Channel out of range (0-15)", LogLevel::Error, log_name));
 	}
 
 	coeff = std::clamp(coeff, 0.0, 1.0);
@@ -40,33 +40,34 @@ ESCManager::~ESCManager() {
 		try {
 			pwm->set_pwm_off(channel);
 		} catch (...) {
-			log("Failed to disable ESC on channel " + std::to_string(channel), LogLevel::Warning, log_name);
+			cout << format_log("Failed to disable ESC on channel " + std::to_string(channel), LogLevel::Warning, log_name)
+				 << endl;
 		}
 	}
 }
 
 void ESCManager::calibrate(int channel) {
-	log("Starting calibration sequence", LogLevel::Info, log_name);
+	cout << format_log("Starting calibration sequence", LogLevel::Info, log_name) << endl;
 
 	std::string input_buffer;
 
 	disable_channel(channel);
 
-	log("Disconnect ESC power. Press Enter once the ESC is disconnected...", LogLevel::Info, log_name);
+	cout << format_log("Disconnect ESC power. Press Enter once the ESC is disconnected...", LogLevel::Info, log_name) << endl;
 
 	std::getline(std::cin, input_buffer);
 	if (!input_buffer.empty()) {
-		log("ESC calibration terminated", LogLevel::Warning, log_name);
+		cout << format_log("ESC calibration terminated", LogLevel::Warning, log_name) << endl;
 		return;
 	}
 
 	set_throttle(channel, 1.0);
 
-	log("Connect ESC power. Press Enter once the ESC is connected...", LogLevel::Info, log_name);
+	cout << format_log("Connect ESC power. Press Enter once the ESC is connected...", LogLevel::Info, log_name) << endl;
 
 	std::getline(std::cin, input_buffer);
 	if (!input_buffer.empty()) {
-		log("ESC calibration terminated", LogLevel::Warning, log_name);
+		cout << format_log("ESC calibration terminated", LogLevel::Warning, log_name) << endl;
 		return;
 	}
 
@@ -74,28 +75,28 @@ void ESCManager::calibrate(int channel) {
 
 	std::this_thread::sleep_for(std::chrono::seconds(4));
 
-	log("Calibration complete.", LogLevel::Info, log_name);
+	cout << format_log("Calibration complete.", LogLevel::Info, log_name) << endl;
 }
 
 void ESCManager::arm(int channel) {
 	std::string input_buffer;
 
-	log("Starting arming sequence", LogLevel::Info, log_name);
+	cout << format_log("Starting arming sequence", LogLevel::Info, log_name) << endl;
 
 	set_throttle(channel, 0.0);
-	log("Connect ESC power. Press Enter once the ESC is connected...", LogLevel::Info, log_name);
+	cout << format_log("Connect ESC power. Press Enter once the ESC is connected...", LogLevel::Info, log_name) << endl;
 
 	std::getline(std::cin, input_buffer);
 	if (!input_buffer.empty()) {
-		log("ESC arming terminated", LogLevel::Warning, log_name);
+		cout << format_log("ESC arming terminated", LogLevel::Warning, log_name) << endl;
 		return;
 	}
 
-	log("Arming complete.", LogLevel::Info, log_name);
+	cout << format_log("Arming complete.", LogLevel::Info, log_name) << endl;
 }
 
 void ESCManager::calibrate_all() {
-	log("Starting calibration sequence", LogLevel::Info, log_name);
+	cout << format_log("Starting calibration sequence", LogLevel::Info, log_name) << endl;
 
 	std::string input_buffer;
 
@@ -103,21 +104,21 @@ void ESCManager::calibrate_all() {
 		disable_channel(channel);
 	}
 
-	log("Disconnect ESC power. Press Enter once the ESC is disconnected...", LogLevel::Info, log_name);
+	cout << format_log("Disconnect ESC power. Press Enter once the ESC is disconnected...", LogLevel::Info, log_name) << endl;
 
 	std::getline(std::cin, input_buffer);
 	if (!input_buffer.empty()) {
-		log("ESC calibration terminated", LogLevel::Warning, log_name);
+		cout << format_log("ESC calibration terminated", LogLevel::Warning, log_name) << endl;
 		return;
 	}
 
 	set_throttle_all(1.0);
 
-	log("Connect ESC power. Press Enter once the ESC is connected...", LogLevel::Info, log_name);
+	cout << format_log("Connect ESC power. Press Enter once the ESC is connected...", LogLevel::Info, log_name) << endl;
 
 	std::getline(std::cin, input_buffer);
 	if (!input_buffer.empty()) {
-		log("ESC calibration terminated", LogLevel::Warning, log_name);
+		cout << format_log("ESC calibration terminated", LogLevel::Warning, log_name) << endl;
 		return;
 	}
 
@@ -125,24 +126,24 @@ void ESCManager::calibrate_all() {
 
 	std::this_thread::sleep_for(std::chrono::seconds(4));
 
-	log("Calibration complete.", LogLevel::Info, log_name);
+	cout << format_log("Calibration complete.", LogLevel::Info, log_name) << endl;
 }
 
 void ESCManager::arm_all() {
 	std::string input_buffer;
 
-	log("Starting arming sequence", LogLevel::Info, log_name);
+	cout << format_log("Starting arming sequence", LogLevel::Info, log_name) << endl;
 
 	set_throttle_all(0.0);
-	log("Connect ESC power. Press Enter once the ESC is connected...", LogLevel::Info, log_name);
+	cout << format_log("Connect ESC power. Press Enter once the ESC is connected...", LogLevel::Info, log_name) << endl;
 
 	std::getline(std::cin, input_buffer);
 	if (!input_buffer.empty()) {
-		log("ESC arming terminated", LogLevel::Warning, log_name);
+		cout << format_log("ESC arming terminated", LogLevel::Warning, log_name) << endl;
 		return;
 	}
 
-	log("Arming complete.", LogLevel::Info, log_name);
+	cout << format_log("Arming complete.", LogLevel::Info, log_name) << endl;
 }
 
 } // namespace motors

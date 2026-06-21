@@ -6,87 +6,79 @@
 #pragma once
 
 #include "utils.hpp"
-#include <atomic>
-#include <fmt/core.h>
 #include <gpiod.hpp>
-#include <mutex>
-#include <optional>
 
 namespace telemetry {
 
-// Data Registers
-#define MPU6050_ADDR 0x68
-
-#define MPU6050_ACCEL_X_MSB 0x3b
-#define MPU6050_ACCEL_X_LSB 0x3c
-#define MPU6050_ACCEL_Y_MSB 0x3d
-#define MPU6050_ACCEL_Y_LSB 0x3e
-#define MPU6050_ACCEL_Z_MSB 0x3f
-#define MPU6050_ACCEL_Z_LSB 0x40
-
-#define MPU6050_GYRO_X_MSB 0x43
-#define MPU6050_GYRO_X_LSB 0x44
-#define MPU6050_GYRO_Y_MSB 0x45
-#define MPU6050_GYRO_Y_LSB 0x46
-#define MPU6050_GYRO_Z_MSB 0x47
-#define MPU6050_GYRO_Z_LSB 0x48
-
-// Config Registers
-#define MPU6050_PWR_MGMT_1 0x6b
-#define MPU6050_CONFIG 0x1a
-#define MPU6050_SMPLRT_DIV 0x19
-#define MPU6050_GYRO_CONFIG_ADDR 0x1b
-#define MPU6050_ACCEL_CONFIG_ADDR 0x1c
-#define MPU6050_RESET 0x68
-#define MPU6050_RESET_BIT 0b00000111
-#define MPU6050_WIA 0x75
-
-// Configs
-#define MPU6050_GYRO_RANGE 0
-//	0	+/- 250 degrees/second
-//	1	+/- 500 degrees/second
-//	2	+/- 1000 degrees/second
-//	3	+/- 2000 degrees/second
-
-#define MPU6050_ACCEL_RANGE 1
-//	0	+/- 2g
-//	1	+/- 4g
-//	2	+/- 8g
-//	3	+/- 16g
-
-#if MPU6050_GYRO_RANGE == 1
-#define MPU6050_GYRO_SENS 65.5
-#define MPU6050_GYRO_CONFIG 0b00001000
-#elif MPU6050_GYRO_RANGE == 2
-#define MPU6050_GYRO_SENS 32.8
-#define MPU6050_GYRO_CONFIG 0b00010000
-#elif MPU6050_GYRO_RANGE == 3
-#define MPU6050_GYRO_SENS 16.4
-#define MPU6050_GYRO_CONFIG 0b00011000
-#else
-#define MPU6050_GYRO_SENS 131.0
-#define MPU6050_GYRO_CONFIG 0b00000000
-#endif
-#undef MPU6050_GYRO_RANGE
-
-#if MPU6050_ACCEL_RANGE == 1
-#define MPU6050_ACCEL_SENS 8192.0
-#define MPU6050_ACCEL_CONFIG 0b00001000
-#elif MPU6050_ACCEL_RANGE == 2
-#define MPU6050_ACCEL_SENS 4096.0
-#define MPU6050_ACCEL_CONFIG 0b00010000
-#elif MPU6050_ACCEL_RANGE == 3
-#define MPU6050_ACCEL_SENS 2048.0
-#define MPU6050_ACCEL_CONFIG 0b00011000
-#else
-#define MPU6050_ACCEL_SENS 16384.0
-#define MPU6050_ACCEL_CONFIG 0b00000000
-#endif
-#undef MPU6050_ACCEL_RANGE
-
 class MPU6050 {
   public:
-	MPU6050(bool enabled = true);
+	enum class GyroRange : std::uint8_t {
+		Dps250 = 0,
+		Dps500 = 1,
+		Dps1000 = 2,
+		Dps2000 = 3,
+	};
+
+	enum class AccelRange : std::uint8_t {
+		G2 = 0,
+		G4 = 1,
+		G8 = 2,
+		G16 = 3,
+	};
+
+	static constexpr std::uint8_t addr = 0x68;
+
+	static constexpr std::uint8_t accel_x_msb = 0x3b;
+	static constexpr std::uint8_t accel_x_lsb = 0x3c;
+	static constexpr std::uint8_t accel_y_msb = 0x3d;
+	static constexpr std::uint8_t accel_y_lsb = 0x3e;
+	static constexpr std::uint8_t accel_z_msb = 0x3f;
+	static constexpr std::uint8_t accel_z_lsb = 0x40;
+
+	static constexpr std::uint8_t gyro_x_msb = 0x43;
+	static constexpr std::uint8_t gyro_x_lsb = 0x44;
+	static constexpr std::uint8_t gyro_y_msb = 0x45;
+	static constexpr std::uint8_t gyro_y_lsb = 0x46;
+	static constexpr std::uint8_t gyro_z_msb = 0x47;
+	static constexpr std::uint8_t gyro_z_lsb = 0x48;
+
+	static constexpr std::uint8_t pwr_mgmt_1 = 0x6b;
+	static constexpr std::uint8_t config = 0x1a;
+	static constexpr std::uint8_t smplrt_div = 0x19;
+	static constexpr std::uint8_t gyro_config_addr = 0x1b;
+	static constexpr std::uint8_t accel_config_addr = 0x1c;
+	static constexpr std::uint8_t reset = 0x68;
+	static constexpr std::uint8_t reset_bit = 0b00000111;
+	static constexpr std::uint8_t wia = 0x75;
+
+	static constexpr GyroRange gyro_range = GyroRange::Dps250;
+	static constexpr AccelRange accel_range = AccelRange::G4;
+
+	static constexpr double gyro_sens = gyro_range == GyroRange::Dps500	   ? 65.5
+										: gyro_range == GyroRange::Dps1000 ? 32.8
+										: gyro_range == GyroRange::Dps2000 ? 16.4
+																		   : 131.0;
+
+	static constexpr std::uint8_t gyro_config = gyro_range == GyroRange::Dps500	   ? 0b00001000
+												: gyro_range == GyroRange::Dps1000 ? 0b00010000
+												: gyro_range == GyroRange::Dps2000 ? 0b00011000
+																				   : 0b00000000;
+
+	static constexpr double accel_sens = accel_range == AccelRange::G4	  ? 8192.0
+										 : accel_range == AccelRange::G8  ? 4096.0
+										 : accel_range == AccelRange::G16 ? 2048.0
+																		  : 16384.0;
+
+	static constexpr std::uint8_t accel_config = accel_range == AccelRange::G4	  ? 0b00001000
+												 : accel_range == AccelRange::G8  ? 0b00010000
+												 : accel_range == AccelRange::G16 ? 0b00011000
+																				  : 0b00000000;
+
+	static constexpr std::string_view log_name = "MPU6050";
+	static constexpr unsigned int int_pin = 17;
+
+	MPU6050(bool enabled, ExceptionChannel &exception_channel);
+	~MPU6050();
 
 	Vec3 get_accel() const;
 	Vec3 get_gyro() const;
@@ -100,14 +92,12 @@ class MPU6050 {
 	Vec3 calc_accel(Vec3 raw_accel) const;
 	Vec3 calc_gyro(Vec3 raw_gyro) const;
 
-	void loop();
+	void loop(std::stop_token st);
 
-	static constexpr std::string_view log_name = "MPU6050";
-
-	int f_dev;
+	int f_dev{-1};
 	std::atomic<bool> calibrated = false;
 	std::atomic<bool> available = false;
-	bool mock_data;
+	std::atomic<bool> mock_data;
 
 	mutable std::mutex data_mutex;
 	Vec3 accel{Vec3::Zero()};
@@ -119,7 +109,8 @@ class MPU6050 {
 	void read_calib();
 	void write_calib();
 
-	const unsigned int int_pin = 17;
+	std::jthread worker;
+	ExceptionChannel &exception_channel;
 };
 
 } // namespace telemetry

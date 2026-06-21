@@ -5,60 +5,127 @@
 
 #include "AK09911C.hpp"
 
-#include <chrono>
-#include <cmath>
-#include <fcntl.h>
-#include <fstream>
-#include <iostream>
-#include <random>
-#include <sys/ioctl.h>
-#include <thread>
-#include <unistd.h>
-
 namespace telemetry {
 
-AK09911C::AK09911C(bool enabled) : mock_data(!enabled) {
+AK09911C::AK09911C(bool enabled, ExceptionChannel &exception_channel)
+	: exception_channel(exception_channel), mock_data(!enabled) {
 	if (mock_data) {
 		available = true;
-		std::thread(&AK09911C::loop, this).detach();
+		worker = std::jthread(&AK09911C::loop, this);
 		return;
 	}
 
 	f_dev = open("/dev/i2c-1", O_RDWR);
 	if (f_dev < 0) {
-		log("Cannot open I2C bus", LogLevel::Error, log_name);
+		throw std::runtime_error(format_log("Cannot open I2C bus", LogLevel::Error, log_name));
 	}
 
-	if (ioctl(f_dev, I2C_SLAVE, AK09911C_ADDR) < 0) {
-		log("Address not found on I2C bus", LogLevel::Error, log_name);
+	if (ioctl(f_dev, I2C_SLAVE, addr) < 0) {
+		throw std::runtime_error(format_log("Address not found on I2C bus", LogLevel::Error, log_name));
 	}
 
-	int wia1 = i2c_smbus_read_byte_data(f_dev, AK09911C_WIA1);
-	int wia2 = i2c_smbus_read_byte_data(f_dev, AK09911C_WIA2);
+	int wia1_read = i2c_smbus_read_byte_data(f_dev, wia1);
+	int wia2_read = i2c_smbus_read_byte_data(f_dev, wia2);
 
-	if (wia1 < 0 || wia2 < 0) {
-		log("Failed to communicate with AK09911C", LogLevel::Error, log_name);
+	if (wia1_read < 0 || wia2_read < 0) {
+		throw std::runtime_error(format_log("Failed to communicate with AK09911C", LogLevel::Error, log_name));
 	}
 
-	if (static_cast<uint8_t>(wia1) != AK09911C_WIA1_VALUE || static_cast<uint8_t>(wia2) != AK09911C_WIA2_VALUE) {
-		log("Unexpected WHO_AM_I value", LogLevel::Error, log_name);
+	if (static_cast<std::uint8_t>(wia1_read) != wia1_value || static_cast<std::uint8_t>(wia2_read) != wia2_value) {
+		throw std::runtime_error(format_log("Unexpected WHO_AM_I value", LogLevel::Error, log_name));
 	}
 
-	i2c_smbus_write_byte_data(f_dev, AK09911C_CNTL2, AK09911C_MODE_CONT_100HZ);
+	i2c_smbus_write_byte_data(f_dev, cntl2, mode_cont_100hz);
 
 	read_calib();
 	if (!A_flux.isZero(0)) {
 		calibrated = true;
 	}
 
-	std::thread(&AK09911C::loop, this).detach();
+	worker = std::jthread(&AK09911C::loop, this);
+}
+
+AK09911C::~AK09911C() {
+	if (f_dev >= 0) {
+		close(f_dev);
+	}
+}
+
+void AK09911C::loop(std::stop_token st) {
+	try {
+		using namespace std::chrono_literals;
+
+		if (mock_data) {
+			std::mt19937 rng(std::random_device{}());
+			std::normal_distribution<double> flux_noise(0.0, 0.5);
+
+			const Vec3 earth_field(0.0, 20.0, -45.0);
+
+			while (!st.stop_requested()) {
+				{
+					std::lock_guard lock(data_mutex);
+					flux = earth_field + Vec3(flux_noise(rng), flux_noise(rng), flux_noise(rng));
+				}
+
+				std::this_thread::sleep_for(10ms);
+			}
+
+			return;
+		}
+
+		std::this_thread::sleep_for(20ms);
+
+		while (!st.stop_requested()) {
+			std::this_thread::sleep_for(1ms);
+
+			int st1 = i2c_smbus_read_byte_data(f_dev, st1);
+			if (st1 < 0) {
+				cout << format_log("Failed to read ST1", LogLevel::Warning, log_name) << endl;
+				std::this_thread::sleep_for(5ms);
+				continue;
+			}
+
+			if (!(st1 & (1 << drdy_bit))) {
+				std::this_thread::sleep_for(1ms);
+				continue;
+			}
+
+			std::optional<Eigen::Vector3i> raw_flux = read_raw_flux();
+			if (!raw_flux) {
+				cout << format_log("Failed to read magnetic field data", LogLevel::Warning, log_name) << endl;
+				std::this_thread::sleep_for(5ms);
+				continue;
+			}
+
+			int st2 = i2c_smbus_read_byte_data(f_dev, st2);
+			if (st2 < 0) {
+				cout << format_log("Failed to read ST2", LogLevel::Warning, log_name) << endl;
+				std::this_thread::sleep_for(5ms);
+				continue;
+			}
+
+			if (st2 & (1 << hofs_bit)) {
+				cout << format_log("Magnetic overflow", LogLevel::Warning, log_name) << endl;
+				std::this_thread::sleep_for(5ms);
+				continue;
+			}
+
+			{
+				std::lock_guard lock(data_mutex);
+				flux = calc_flux(raw_flux->cast<double>());
+				available = true;
+			}
+		}
+	} catch (...) {
+		exception_channel.push(std::current_exception());
+	}
 }
 
 void AK09911C::read_calib() {
 	std::ifstream file(std::string(log_name) + ".txt");
 
 	if (!file.is_open()) {
-		log("Failed to open calibration file", LogLevel::Error, log_name);
+		throw std::runtime_error(format_log("Failed to open calibration file", LogLevel::Error, log_name));
 	}
 
 	for (int i = 0; i < 3; i++) {
@@ -72,7 +139,7 @@ void AK09911C::read_calib() {
 	}
 
 	if (!file) {
-		log("Invalid calibration file format", LogLevel::Error, log_name);
+		throw std::runtime_error(format_log("Invalid calibration file format", LogLevel::Error, log_name));
 	}
 }
 
@@ -80,8 +147,7 @@ void AK09911C::write_calib() {
 	std::ofstream file(std::string(log_name) + ".txt");
 
 	if (!file.is_open()) {
-		log("Failed to open calibration file for writing", LogLevel::Error, log_name);
-		return;
+		throw std::runtime_error(format_log("Failed to open calibration file for writing", LogLevel::Error, log_name));
 	}
 
 	file << std::setprecision(17);
@@ -93,41 +159,39 @@ void AK09911C::write_calib() {
 		file << '\n';
 	}
 	file << '\n';
+
 	for (int i = 0; i < 3; i++) {
 		file << b_flux(i) << ' ';
 	}
 	file << '\n';
 
 	if (!file) {
-		log("Failed to write calibration file", LogLevel::Error, log_name);
+		throw std::runtime_error(format_log("Failed to write calibration file", LogLevel::Error, log_name));
 	}
 }
 
 std::optional<Eigen::Vector3i> AK09911C::read_raw_flux() {
 	using namespace std::chrono_literals;
 
-	uint8_t raw_buf[6];
-	int res = i2c_smbus_read_i2c_block_data(f_dev, AK09911C_HXL, 6, raw_buf);
+	std::uint8_t raw_buf[6]{};
+	int res = i2c_smbus_read_i2c_block_data(f_dev, hxl, 6, raw_buf);
 
 	if (res < 0) {
-		log("Failed to read magnetometer data", LogLevel::Error, log_name);
+		cout << format_log("Failed to read magnetometer data", LogLevel::Warning, log_name) << endl;
 		std::this_thread::sleep_for(5ms);
 		return std::nullopt;
 	}
 
 	if (res != 6) {
-		log("Short magnetometer read. Expected 6 bytes, got " + std::to_string(res), LogLevel::Warning, log_name);
+		cout << format_log("Short magnetometer read. Expected 6 bytes, got " + std::to_string(res), LogLevel::Warning, log_name)
+			 << endl;
 		std::this_thread::sleep_for(5ms);
 		return std::nullopt;
 	}
 
-	// int16_t x = static_cast<int16_t>((raw_buf[1] << 8) | raw_buf[0]);
-	// int16_t y = static_cast<int16_t>((raw_buf[3] << 8) | raw_buf[2]);
-	// int16_t z = static_cast<int16_t>((raw_buf[5] << 8) | raw_buf[4]);
-
-	int16_t x = (raw_buf[1] << 8) | raw_buf[0];
-	int16_t y = (raw_buf[3] << 8) | raw_buf[2];
-	int16_t z = (raw_buf[5] << 8) | raw_buf[4];
+	std::int16_t x = static_cast<std::int16_t>((static_cast<std::uint16_t>(raw_buf[1]) << 8) | raw_buf[0]);
+	std::int16_t y = static_cast<std::int16_t>((static_cast<std::uint16_t>(raw_buf[3]) << 8) | raw_buf[2]);
+	std::int16_t z = static_cast<std::int16_t>((static_cast<std::uint16_t>(raw_buf[5]) << 8) | raw_buf[4]);
 
 	return Eigen::Vector3i(x, y, z);
 }
@@ -135,80 +199,13 @@ std::optional<Eigen::Vector3i> AK09911C::read_raw_flux() {
 Vec3 AK09911C::calc_flux(Vec3 raw_flux) const {
 	if (calibrated) {
 		return A_flux * (raw_flux - b_flux);
-	} else {
-		return raw_flux;
 	}
-}
-
-void AK09911C::loop() {
-	if (mock_data) {
-		std::mt19937 rng(std::random_device{}());
-
-		std::normal_distribution<double> flux_noise(0.0, 0.5);
-
-		const Vec3 earth_field(0.0, 20.0, -45.0);
-
-		while (true) {
-			{
-				std::lock_guard lock(data_mutex);
-
-				flux = earth_field + Vec3(flux_noise(rng), flux_noise(rng), flux_noise(rng));
-			}
-
-			std::this_thread::sleep_for(std::chrono::milliseconds(10));
-		}
-
-		return;
-	}
-
-	using namespace std::chrono_literals;
-
-	std::this_thread::sleep_for(20ms);
-
-	while (true) {
-		std::this_thread::sleep_for(1ms);
-
-		int st1 = i2c_smbus_read_byte_data(f_dev, AK09911C_ST1);
-		if (st1 < 0) {
-			log("Failed to read ST1", LogLevel::Warning, log_name);
-			std::this_thread::sleep_for(5ms);
-			continue;
-		}
-
-		if (!(st1 & (1 << AK09911C_DRDY_BIT))) {
-			std::this_thread::sleep_for(1ms);
-			continue;
-		}
-
-		std::optional<Eigen::Vector3i> raw_flux = read_raw_flux();
-		if (!raw_flux) {
-			log("Failed to read magnetic field data", LogLevel::Warning, log_name);
-			std::this_thread::sleep_for(5ms);
-			continue;
-		}
-
-		int st2 = i2c_smbus_read_byte_data(f_dev, AK09911C_ST2);
-		if (st2 < 0) {
-			log("Failed to read ST2", LogLevel::Warning, log_name);
-			std::this_thread::sleep_for(5ms);
-			continue;
-		}
-
-		if (st2 & (1 << AK09911C_HOFL_BIT)) {
-			log("Magnetic overflow", LogLevel::Warning, log_name);
-			std::this_thread::sleep_for(5ms);
-			continue;
-		}
-
-		std::lock_guard lock(data_mutex);
-		flux = calc_flux(raw_flux->cast<double>());
-		available = true;
-	}
+	return raw_flux;
 }
 
 Eigen::Vector3d AK09911C::get_flux() const {
 	if (!available) {
-		log("Magnetometer data is not ready yet", LogLevel::Warning, log_name);
+		cout << format_log("Magnetometer data is not ready yet", LogLevel::Warning, log_name) << endl;
 	}
 
 	std::lock_guard<std::mutex> lock(data_mutex);
@@ -224,23 +221,31 @@ void AK09911C::calibrate_flux(bool load_from_file, bool save_to_file) {
 	if (load_from_file) {
 		std::ifstream file("AK09911C_points.txt");
 
-		double x, y, z;
+		if (!file.is_open()) {
+			throw std::runtime_error(format_log("Failed to open points file", LogLevel::Error, log_name));
+		}
 
+		double x, y, z;
 		while (file >> x >> y >> z) {
 			points.emplace_back(x, y, z);
 		}
 
-		log(fmt::format("Loaded {} points from file", points.size()), LogLevel::Info, log_name);
+		if (points.empty()) {
+			throw std::runtime_error(format_log("No calibration points loaded", LogLevel::Error, log_name));
+		}
 
+		cout << format_log("Loaded " + std::to_string(points.size()) + " points from file", LogLevel::Info, log_name) << endl;
 	} else {
-		while (points.size() <= 100) {
+		while (points.size() < 100) {
 			std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
 			Vec3 point = get_flux();
 
-			log(fmt::format("Saved point {}/1000: {:.6f}, {:.6f}, {:.6f}, norm={:.6f}", points.size(), point.x(), point.y(),
-							point.z(), point.norm()),
-				LogLevel::Debug, log_name);
+			cout << format_log("Saved point " + std::to_string(points.size() + 1) + "/100: " + std::to_string(point.x()) + ", " +
+								   std::to_string(point.y()) + ", " + std::to_string(point.z()) +
+								   ", norm=" + std::to_string(point.norm()),
+							   LogLevel::Debug, log_name)
+				 << endl;
 
 			points.push_back(point);
 		}
@@ -249,11 +254,19 @@ void AK09911C::calibrate_flux(bool load_from_file, bool save_to_file) {
 	if (save_to_file) {
 		std::ofstream file("AK09911C_points.txt");
 
+		if (!file.is_open()) {
+			throw std::runtime_error(format_log("Failed to open points file for writing", LogLevel::Error, log_name));
+		}
+
 		for (const auto &p : points) {
 			file << p.x() << ' ' << p.y() << ' ' << p.z() << '\n';
 		}
 
-		log(fmt::format("Saved {} points to file", points.size()), LogLevel::Info, log_name);
+		if (!file) {
+			throw std::runtime_error(format_log("Failed to write points file", LogLevel::Error, log_name));
+		}
+
+		cout << format_log("Saved " + std::to_string(points.size()) + " points to file", LogLevel::Info, log_name) << endl;
 	}
 
 	EllipsoidFitter fitter{};
@@ -262,19 +275,20 @@ void AK09911C::calibrate_flux(bool load_from_file, bool save_to_file) {
 	Mat3 A = fitter.get_A();
 	Vec3 b = fitter.get_b();
 
-	cout << A;
-	cout << b;
+	cout << A << endl;
+	cout << b << endl;
 
 	cout << "Save config? [y/n]" << endl;
 	char answer;
-	cin >> answer;
+	std::cin >> answer;
+
 	if (answer == 'y' || answer == 'Y') {
 		A_flux = A;
 		b_flux = b;
 		calibrated = true;
 		write_calib();
 	} else if (answer == 'n' || answer == 'N') {
-		log("Discarding new calibration data", LogLevel::Debug, log_name);
+		cout << "Discarding new calibration data" << endl;
 	}
 }
 

@@ -5,48 +5,37 @@
 
 #include "MPU6050.hpp"
 
-#include <cmath>
-#include <fcntl.h>
-#include <fstream>
-#include <random>
-#include <sys/ioctl.h>
-#include <termios.h>
-#include <thread>
-#include <unistd.h>
-#include <vector>
-
 namespace telemetry {
 
-MPU6050::MPU6050(bool enabled) : mock_data(!enabled) {
+MPU6050::MPU6050(bool enabled, ExceptionChannel &exception_channel) : mock_data(!enabled), exception_channel(exception_channel) {
 	if (mock_data) {
-		available = true;
-		std::thread(&MPU6050::loop, this).detach();
+		worker = std::jthread(&MPU6050::loop, this);
 		return;
 	}
 
 	f_dev = open("/dev/i2c-1", O_RDWR);
 	if (f_dev < 0) {
-		log("Cannot open I2C bus", LogLevel::Error, log_name);
+		throw std::runtime_error(format_log("Cannot open I2C bus", LogLevel::Error, log_name));
 	}
 
-	if (ioctl(f_dev, I2C_SLAVE, MPU6050_ADDR) < 0) {
-		log("Address not found on I2C bus", LogLevel::Error, log_name);
+	if (ioctl(f_dev, I2C_SLAVE, addr) < 0) {
+		throw std::runtime_error(format_log("Address not found on I2C bus", LogLevel::Error, log_name));
 	}
 
-	int wia = i2c_smbus_read_byte_data(f_dev, MPU6050_WIA);
+	int wia = i2c_smbus_read_byte_data(f_dev, wia);
 	if (wia < 0) {
-		log("Failed to communicate with MPU6050", LogLevel::Error, log_name);
+		throw std::runtime_error(format_log("Failed to communicate with MPU6050", LogLevel::Error, log_name));
 	}
 
-	if (static_cast<uint8_t>(wia) != MPU6050_ADDR) {
-		log("Unexpected WHO_AM_I value", LogLevel::Error, log_name);
+	if (static_cast<uint8_t>(wia) != addr) {
+		throw std::runtime_error(format_log("Address not found on I2C bus", LogLevel::Error, log_name));
 	}
 
-	i2c_smbus_write_byte_data(f_dev, MPU6050_PWR_MGMT_1, 0b00000000);
-	i2c_smbus_write_byte_data(f_dev, MPU6050_CONFIG, 0b00000011);
-	i2c_smbus_write_byte_data(f_dev, MPU6050_SMPLRT_DIV, 0b00000100);
-	i2c_smbus_write_byte_data(f_dev, MPU6050_GYRO_CONFIG_ADDR, MPU6050_GYRO_CONFIG);
-	i2c_smbus_write_byte_data(f_dev, MPU6050_ACCEL_CONFIG_ADDR, MPU6050_ACCEL_CONFIG);
+	i2c_smbus_write_byte_data(f_dev, pwr_mgmt_1, 0b00000000);
+	i2c_smbus_write_byte_data(f_dev, config, 0b00000011);
+	i2c_smbus_write_byte_data(f_dev, smplrt_div, 0b00000100);
+	i2c_smbus_write_byte_data(f_dev, gyro_config_addr, gyro_config);
+	i2c_smbus_write_byte_data(f_dev, accel_config_addr, accel_config);
 
 	i2c_smbus_write_byte_data(f_dev, 0x06, 0b00000000);
 	i2c_smbus_write_byte_data(f_dev, 0x07, 0b00000000);
@@ -65,14 +54,82 @@ MPU6050::MPU6050(bool enabled) : mock_data(!enabled) {
 		calibrated = true;
 	}
 
-	std::thread(&MPU6050::loop, this).detach();
+	worker = std::jthread(&MPU6050::loop, this);
+}
+
+MPU6050::~MPU6050() {
+	if (f_dev >= 0) {
+		close(f_dev);
+	}
+}
+
+void MPU6050::loop(std::stop_token st) {
+	try {
+		if (mock_data) {
+			available = true;
+
+			std::mt19937 rng(std::random_device{}());
+
+			std::normal_distribution<double> accel_noise(0.0, 0.1);
+			std::normal_distribution<double> gyro_noise(0.0, 0.004);
+
+			while (!st.stop_requested()) {
+				{
+					std::lock_guard lock(data_mutex);
+
+					accel = Vec3(accel_noise(rng), accel_noise(rng), GRAVITY_ACCEL + accel_noise(rng));
+
+					gyro = Vec3(gyro_noise(rng), gyro_noise(rng), gyro_noise(rng));
+				}
+
+				std::this_thread::sleep_for(std::chrono::milliseconds(10));
+			}
+		} else {
+			auto int_request = gpiod::chip("/dev/gpiochip0")
+								   .prepare_request()
+								   .set_consumer("mpu6050_int")
+								   .add_line_settings(int_pin, gpiod::line_settings()
+																   .set_direction(gpiod::line::direction::INPUT)
+																   .set_edge_detection(gpiod::line::edge::RISING))
+								   .do_request();
+
+			gpiod::edge_event_buffer buffer(1);
+
+			while (!st.stop_requested()) {
+				if (!int_request.wait_edge_events(std::chrono::milliseconds(20)))
+					continue;
+
+				int_request.read_edge_events(buffer);
+
+				std::optional<Eigen::Vector3i> raw_accel = read_raw_accel();
+				std::optional<Eigen::Vector3i> raw_gyro = read_raw_gyro();
+
+				if (!raw_accel || !raw_gyro) {
+					std::this_thread::sleep_for(std::chrono::milliseconds(100));
+					continue;
+				}
+
+				Vec3 new_accel = calc_accel(raw_accel->cast<double>());
+				Vec3 new_gyro = calc_gyro(raw_gyro->cast<double>());
+
+				{
+					std::lock_guard<std::mutex> lock(data_mutex);
+					accel = new_accel;
+					gyro = new_gyro;
+					available = true;
+				}
+			}
+		}
+	} catch (...) {
+		exception_channel.push(std::current_exception());
+	}
 }
 
 void MPU6050::read_calib() {
 	std::ifstream file(std::string(log_name) + ".txt");
 
 	if (!file.is_open()) {
-		log("Failed to open calibration file", LogLevel::Error, log_name);
+		throw std::runtime_error(format_log("Failed to open calibration file", LogLevel::Error, log_name));
 	}
 
 	for (int i = 0; i < 3; i++) {
@@ -90,7 +147,7 @@ void MPU6050::read_calib() {
 	}
 
 	if (!file) {
-		log("Invalid calibration file format", LogLevel::Error, log_name);
+		throw std::runtime_error(format_log("Invalid calibration file format", LogLevel::Error, log_name));
 	}
 }
 
@@ -98,8 +155,7 @@ void MPU6050::write_calib() {
 	std::ofstream file(std::string(log_name) + ".txt");
 
 	if (!file.is_open()) {
-		log("Failed to open calibration file for writing", LogLevel::Error, log_name);
-		return;
+		throw std::runtime_error(format_log("Failed to open calibration file for writing", LogLevel::Error, log_name));
 	}
 
 	file << std::setprecision(17);
@@ -124,7 +180,7 @@ void MPU6050::write_calib() {
 	file << '\n';
 
 	if (!file) {
-		log("Failed to write calibration file", LogLevel::Error, log_name);
+		throw std::runtime_error(format_log("Failed to write calibration file", LogLevel::Error, log_name));
 	}
 }
 
@@ -132,16 +188,17 @@ std::optional<Eigen::Vector3i> MPU6050::read_raw_accel() {
 	using namespace std::chrono_literals;
 
 	uint8_t raw_buf[6];
-	int res = i2c_smbus_read_i2c_block_data(f_dev, MPU6050_ACCEL_X_MSB, 6, raw_buf);
+	int res = i2c_smbus_read_i2c_block_data(f_dev, accel_x_msb, 6, raw_buf);
 
 	if (res < 0) {
-		log("Failed to read accelerometer data", LogLevel::Warning, log_name);
+		cout << format_log("Failed to read accelerometer data", LogLevel::Warning, log_name) << endl;
 		std::this_thread::sleep_for(5ms);
 		return std::nullopt;
 	}
 
 	if (res != 6) {
-		log("Short accelerometer read. Expected 6 bytes, got " + std::to_string(res), LogLevel::Warning, log_name);
+		cout << format_log("Short accelerometer read. Expected 6 bytes, got " + std::to_string(res), LogLevel::Warning, log_name)
+			 << endl;
 		std::this_thread::sleep_for(5ms);
 		return std::nullopt;
 	}
@@ -157,16 +214,17 @@ std::optional<Eigen::Vector3i> MPU6050::read_raw_gyro() {
 	using namespace std::chrono_literals;
 
 	uint8_t raw_buf[6];
-	int res = i2c_smbus_read_i2c_block_data(f_dev, MPU6050_GYRO_X_MSB, 6, raw_buf);
+	int res = i2c_smbus_read_i2c_block_data(f_dev, gyro_x_msb, 6, raw_buf);
 
 	if (res < 0) {
-		log("Failed to read gyroscope data", LogLevel::Warning, log_name);
+		cout << format_log("Failed to read gyroscope data", LogLevel::Warning, log_name) << endl;
 		std::this_thread::sleep_for(5ms);
 		return std::nullopt;
 	}
 
 	if (res != 6) {
-		log("Short gyroscope read. Expected 6 bytes, got " + std::to_string(res), LogLevel::Warning, log_name);
+		cout << format_log("Short gyroscope read. Expected 6 bytes, got " + std::to_string(res), LogLevel::Warning, log_name)
+			 << endl;
 		std::this_thread::sleep_for(5ms);
 		return std::nullopt;
 	}
@@ -179,7 +237,7 @@ std::optional<Eigen::Vector3i> MPU6050::read_raw_gyro() {
 }
 
 Vec3 MPU6050::calc_accel(Vec3 raw_accel) const {
-	Vec3 scaled_raw = raw_accel / MPU6050_ACCEL_SENS * GRAVITY_ACCEL;
+	Vec3 scaled_raw = raw_accel / accel_sens * GRAVITY_ACCEL;
 
 	if (calibrated) {
 		return A_accel * (scaled_raw - b_accel);
@@ -190,76 +248,16 @@ Vec3 MPU6050::calc_accel(Vec3 raw_accel) const {
 
 Vec3 MPU6050::calc_gyro(Vec3 raw_gyro) const {
 	if (calibrated) {
-		return raw_gyro / MPU6050_GYRO_SENS * M_PI / 180.0 - c_gyro;
+		return raw_gyro / gyro_sens * M_PI / 180.0 - c_gyro;
 	} else {
-		return raw_gyro / MPU6050_GYRO_SENS * M_PI / 180.0;
-	}
-}
-
-void MPU6050::loop() {
-	if (mock_data) {
-		std::mt19937 rng(std::random_device{}());
-
-		std::normal_distribution<double> accel_noise(0.0, 0.1);
-		std::normal_distribution<double> gyro_noise(0.0, 0.004);
-
-		while (true) {
-			{
-				std::lock_guard lock(data_mutex);
-
-				accel = Vec3(accel_noise(rng), accel_noise(rng), GRAVITY_ACCEL + accel_noise(rng));
-
-				gyro = Vec3(gyro_noise(rng), gyro_noise(rng), gyro_noise(rng));
-			}
-
-			std::this_thread::sleep_for(std::chrono::milliseconds(10));
-		}
-
-		return;
-	}
-
-	auto int_request =
-		gpiod::chip("/dev/gpiochip0")
-			.prepare_request()
-			.set_consumer("mpu6050_int")
-			.add_line_settings(
-				int_pin,
-				gpiod::line_settings().set_direction(gpiod::line::direction::INPUT).set_edge_detection(gpiod::line::edge::RISING))
-			.do_request();
-
-	gpiod::edge_event_buffer buffer(1);
-
-	while (true) {
-		if (int_request.wait_edge_events(std::chrono::milliseconds(20))) {
-			int_request.read_edge_events(buffer);
-
-			std::optional<Eigen::Vector3i> raw_accel = read_raw_accel();
-			std::optional<Eigen::Vector3i> raw_gyro = read_raw_gyro();
-
-			if (!raw_accel || !raw_gyro) {
-				std::this_thread::sleep_for(std::chrono::milliseconds(100));
-				continue;
-			}
-
-			Vec3 new_accel = calc_accel(raw_accel->cast<double>());
-			Vec3 new_gyro = calc_gyro(raw_gyro->cast<double>());
-
-			{
-				std::lock_guard<std::mutex> lock(data_mutex);
-				accel = new_accel;
-				gyro = new_gyro;
-				available = true;
-			}
-		} else {
-			log("GPIO interrupt wait failed", LogLevel::Error, log_name);
-		}
+		return raw_gyro / gyro_sens * M_PI / 180.0;
 	}
 }
 
 Vec3 MPU6050::get_accel() const {
 	std::lock_guard<std::mutex> lock(data_mutex);
 	if (!available) {
-		log("Accelerometer data is not ready yet", LogLevel::Warning, log_name);
+		cout << format_log("Accelerometer data is not ready yet", LogLevel::Warning, log_name) << endl;
 	}
 
 	return accel;
@@ -268,7 +266,7 @@ Vec3 MPU6050::get_accel() const {
 Vec3 MPU6050::get_gyro() const {
 	std::lock_guard<std::mutex> lock(data_mutex);
 	if (!available) {
-		log("Gyroscope data is not ready yet", LogLevel::Warning, log_name);
+		cout << format_log("Gyroscope data is not ready yet", LogLevel::Warning, log_name) << endl;
 	}
 
 	return gyro;
@@ -312,7 +310,7 @@ void MPU6050::calibrate_accel(bool load_from_file, bool save_to_file) {
 			points.emplace_back(x, y, z);
 		}
 
-		log(fmt::format("Loaded {} points from file", points.size()), LogLevel::Info, log_name);
+		cout << format_log(fmt::format("Loaded {} points from file", points.size()), LogLevel::Info, log_name) << endl;
 
 	} else {
 		std::atomic<bool> save_requested{false};
@@ -337,18 +335,19 @@ void MPU6050::calibrate_accel(bool load_from_file, bool save_to_file) {
 			Vec3 point = get_accel();
 
 			std::string str = fmt::format("{:.6f}, {:.6f}, {:.6f}", point.x(), point.y(), point.z());
-			log(str, LogLevel::Info, log_name);
+			cout << format_log(str, LogLevel::Info, log_name) << endl;
 
 			if (save_requested.exchange(false)) {
 				points.push_back(point);
 
-				log(fmt::format("Saved point {}/50: {:.6f}, {:.6f}, {:.6f}, norm={:.6f}", points.size(), point.x(), point.y(),
-								point.z(), point.norm()),
-					LogLevel::Debug, log_name);
+				cout << format_log(fmt::format("Saved point {}/50: {:.6f}, {:.6f}, {:.6f}, norm={:.6f}", points.size(), point.x(),
+											   point.y(), point.z(), point.norm()),
+								   LogLevel::Info, log_name)
+					 << endl;
 			}
 		}
 
-		log("Awaiting final point to calibrate Z axes", LogLevel::Info, log_name);
+		cout << format_log("Awaiting final point to calibrate Z axes", LogLevel::Info, log_name) << endl;
 
 		done.store(true);
 		input_thread.join();
@@ -357,8 +356,10 @@ void MPU6050::calibrate_accel(bool load_from_file, bool save_to_file) {
 	Vec3 z_ref_raw = points.back();
 	points.pop_back();
 
-	log(fmt::format("Using last point as Z-axis reference: {:.6f}, {:.6f}, {:.6f}", z_ref_raw.x(), z_ref_raw.y(), z_ref_raw.z()),
-		LogLevel::Info, log_name);
+	cout << format_log(fmt::format("Using last point as Z-axis reference: {:.6f}, {:.6f}, {:.6f}", z_ref_raw.x(), z_ref_raw.y(),
+								   z_ref_raw.z()),
+					   LogLevel::Info, log_name)
+		 << endl;
 
 	if (save_to_file) {
 		std::ofstream file("MPU6050_points.txt");
@@ -368,7 +369,7 @@ void MPU6050::calibrate_accel(bool load_from_file, bool save_to_file) {
 		}
 		file << z_ref_raw.x() << ' ' << z_ref_raw.y() << ' ' << z_ref_raw.z() << '\n';
 
-		log(fmt::format("Saved {} points to file", points.size()), LogLevel::Info, log_name);
+		cout << format_log(fmt::format("Saved {} points to file", points.size()), LogLevel::Info, log_name) << endl;
 	}
 
 	EllipsoidFitter fitter{};
@@ -396,7 +397,7 @@ void MPU6050::calibrate_accel(bool load_from_file, bool save_to_file) {
 		calibrated = true;
 		write_calib();
 	} else if (answer == 'n' || answer == 'N') {
-		log("Discarding new calibration data", LogLevel::Debug, log_name);
+		cout << "Discarding new calibration data" << endl;
 	}
 }
 

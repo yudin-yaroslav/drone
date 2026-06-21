@@ -1,8 +1,6 @@
 #pragma once
 
 #include "utils.hpp"
-#include <atomic>
-#include <mutex>
 
 namespace telemetry {
 
@@ -25,7 +23,10 @@ struct RMC {
 
 class NEO6M {
   public:
-	NEO6M(bool enabled = true);
+	static constexpr std::string_view log_name = "NEO6M";
+
+	NEO6M(bool enabled, ExceptionChannel &exception_channel);
+	~NEO6M();
 
 	Vec2 get_location() const;
 	bool get_valid() const {
@@ -34,18 +35,19 @@ class NEO6M {
 	};
 
   private:
-	void loop();
+	void loop(std::stop_token st);
 
 	RMC parse_rmc(const std::string &line);
 
-	static constexpr std::string_view log_name = "NEO6M";
-
 	int f_dev;
 	RMC rmc{};
-	bool mock_data;
+	std::atomic<bool> mock_data;
 
 	mutable std::mutex data_mutex;
 	Vec2 location{Vec2::Zero()};
+
+	std::jthread worker;
+	ExceptionChannel &exception_channel;
 };
 
 } // namespace telemetry
