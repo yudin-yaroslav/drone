@@ -35,10 +35,6 @@ inline std::ostream &operator<<(std::ostream &os, const Eigen::Vector3f &v) {
 	return os << "[" << v.x() << ", " << v.y() << ", " << v.z() << "]";
 }
 
-inline std::ostream &operator<<(std::ostream &os, const Eigen::Quaternionf &q) {
-	return os << "[" << q.w() << ", " << q.x() << ", " << q.y() << ", " << q.z() << "]";
-}
-
 template <typename T, std::size_t N> std::ostream &operator<<(std::ostream &os, const std::array<T, N> &arr) {
 	os << '[';
 

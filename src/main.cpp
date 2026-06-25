@@ -87,7 +87,7 @@ int main() {
 				state.temperature = static_cast<float>(barometer.get_temperature());
 				state.pressure = static_cast<float>(barometer.get_pressure());
 
-				state = local_state;
+				local_state = state;
 			}
 
 			radio.send(local_state.orientation, PacketType::orientation);
@@ -97,12 +97,14 @@ int main() {
 			radio.send(local_state.flux, PacketType::flux);
 			radio.send(local_state.temperature, PacketType::temperature);
 			radio.send(local_state.pressure, PacketType::pressure);
+
+			print_state(local_state);
 		}
 	});
 
 	std::jthread PID_thread([&](std::stop_token st) {
 		while (!st.stop_requested()) {
-			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+			std::this_thread::sleep_for(std::chrono::milliseconds(1000));
 
 			State local_state;
 
@@ -114,7 +116,7 @@ int main() {
 				state.PID_coeffs = to_float_array(esc_pid.get_PID_coeffs());
 				state.PID_gains = to_float_array(esc_pid.get_PID_gains());
 
-				state = local_state;
+				local_state = state;
 			}
 
 			radio.send(local_state.motor_throttles, PacketType::motor_throttles);

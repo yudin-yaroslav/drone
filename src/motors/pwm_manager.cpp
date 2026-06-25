@@ -80,13 +80,13 @@ void ESCManager::calibrate(int channel) {
 void ESCManager::arm(int channel) {
 	std::string input_buffer;
 
-	cout << format_log("Starting arming sequence", LogLevel::Info, log_name) << endl;
+	cout << format_log("Starting arming sequence", LogLevel::Debug, log_name) << endl;
 
 	set_throttle(channel, 0.0);
 
 	std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
-	cout << format_log("Arming complete.", LogLevel::Info, log_name) << endl;
+	cout << format_log("Arming complete.", LogLevel::Debug, log_name) << endl;
 }
 
 void ESCManager::calibrate_all() {
@@ -123,13 +123,13 @@ void ESCManager::calibrate_all() {
 void ESCManager::arm_all() {
 	std::string input_buffer;
 
-	cout << format_log("Starting arming sequence", LogLevel::Info, log_name) << endl;
+	cout << format_log("Starting arming sequence", LogLevel::Debug, log_name) << endl;
 
 	set_throttle_all(0.0);
 
 	std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
-	cout << format_log("Arming complete.", LogLevel::Info, log_name) << endl;
+	cout << format_log("Arming complete.", LogLevel::Debug, log_name) << endl;
 }
 
 } // namespace motors

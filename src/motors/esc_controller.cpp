@@ -82,17 +82,16 @@ void ESCController::loop(std::stop_token st) {
 			delta_error.y() = wrap_angle(delta_error.y());
 
 			Vec2 derivative = delta_error / dt;
-
-			Vec2 P = K_p * error;
-			Vec2 I = K_i * integral;
-			Vec2 D = K_d * derivative;
-
-			prev_error = error;
-
 			{
 				std::lock_guard lock(data_mutex);
-				correction = P + I + D;
+
+				P_gain = K_p * error;
+				I_gain = K_i * integral;
+				D_gain = K_d * derivative;
+
+				correction = P_gain + I_gain + D_gain;
 			}
+			prev_error = error;
 
 			apply_correction();
 
