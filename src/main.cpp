@@ -68,8 +68,6 @@ int main() {
 		}
 	}
 
-	double speed = 0.0;
-
 	while (running) {
 		std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
@@ -77,25 +75,30 @@ int main() {
 			rethrow_exception(*eptr);
 		}
 
-		state.orientation = madgwick.get_orient();
+		state.orientation = madgwick.get_orient().cast<float>();
 		// state.position = kalman.get_position();
 		// state.location_optical = optical_flow.get_location();
-		// state.location_gps = gps.get_location();
-		state.altitude_barometer = barometer.get_altitude();
-		state.angular_velocity_gyro = accel_gyro.get_gyro();
-		state.acceleration_accel = accel_gyro.get_accel();
-		state.flux = magnetometer.get_flux();
-		state.temperature = barometer.get_temperature();
-		state.pressure = barometer.get_pressure();
+		// state.location_gps = gps.get_location().cast<float>();
+		state.altitude_barometer = static_cast<float>(barometer.get_altitude());
+		state.angular_velocity_gyro = accel_gyro.get_gyro().cast<float>();
+		state.acceleration_accel = accel_gyro.get_accel().cast<float>();
+		state.flux = magnetometer.get_flux().cast<float>();
+		state.temperature = static_cast<float>(barometer.get_temperature());
+		state.pressure = static_cast<float>(barometer.get_pressure());
 
-		std::string json_payload = communication::serialize_to_json(state);
+		radio.send(state.orientation, PacketType::orientation);
+		// radio.send(state.position, PacketType::position);
+		// radio.send(state.location_optical, PacketType::location_optical);
+		// radio.send(state.location_gps, PacketType::location_gps);
+		radio.send(state.altitude_barometer, PacketType::altitude_barometer);
+		radio.send(state.angular_velocity_gyro, PacketType::angular_velocity_gyro);
+		radio.send(state.acceleration_accel, PacketType::acceleration_accel);
+		radio.send(state.flux, PacketType::flux);
+		radio.send(state.temperature, PacketType::temperature);
+		radio.send(state.pressure, PacketType::pressure);
 
-		udp.send(json_payload.data(), json_payload.size());
-		// radio.send(json_payload.data(), json_payload.size());
 
 		print_state(state);
-
-		esc_manager.set_throttle_all(speed);
 	}
 
 	return 0;

@@ -19,13 +19,16 @@ class ESCController {
 	}
 
 	void set_target_tilt(const Vec2 &tilt);
-	Vec2 get_correction();
 	void set_base_throttle(double new_base_throttle);
+
+	Vec2 get_base_throttle();
+	Vec2 get_target_tilt();
+	Vec2 get_correction();
+	std::array<double, 4> get_motor_throttles();
 
 	void apply_correction();
 
   private:
-	Vec2 get_target_tilt();
 
 	void loop(std::stop_token st);
 
@@ -36,6 +39,8 @@ class ESCController {
 	Vec2 target_tilt{Vec2::Zero()};
 	Vec2 correction{Vec2::Zero()};
 	double base_throttle{0.2};
+	std::array<double, 4> motor_throttles[4];
+	double P_gain{0.0}, I_gain{0.0}, D_gain{0.0};
 	mutable std::mutex data_mutex;
 
 	std::jthread worker;

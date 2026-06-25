@@ -12,9 +12,29 @@ void ESCController::set_base_throttle(double new_base_throttle) {
 	base_throttle = new_base_throttle;
 }
 
+double ESCController::get_base_throttle() {
+	std::lock_guard lock(data_mutex);
+	return base_throttle;
+}
+
 Vec2 ESCController::get_correction() {
 	std::lock_guard lock(data_mutex);
 	return correction;
+}
+
+std::array<double, 4> ESCController::get_motor_throttle() {
+	std::lock_guard lock(data_mutex);
+	return motor_throttles;
+}
+
+std::array<double, 2> ESCController::get_PID_coeffs() {
+	std::lock_guard lock(data_mutex);
+	return {K_p, K_i, K_d};
+}
+
+std::array<double, 6> ESCController::get_PID_gains() {
+	std::lock_guard lock(data_mutex);
+	return {P_gain.x(), P_gain.y(), I_gain.x(), I_gain.y(), D_gain.x(), D_gain.y()};
 }
 
 void ESCController::apply_correction() {
@@ -23,15 +43,16 @@ void ESCController::apply_correction() {
 	const double roll = correction.x();
 	const double pitch = correction.y();
 
-	const double m4 = base_throttle - pitch + roll; // FL
-	const double m5 = base_throttle - pitch - roll; // FR
-	const double m7 = base_throttle + pitch + roll; // RL
-	const double m6 = base_throttle + pitch - roll; // RR
+	// FIX: roll-pitch apply check sensor orientation
+	motor_throttles[0] = base_throttle; // front
+	motor_throttles[1] = base_throttle; // right
+	motor_throttles[2] = base_throttle; // rear
+	motor_throttles[3] = base_throttle; // left
 
-	esc_manager->set_throttle(4, m4);
-	esc_manager->set_throttle(5, m5);
-	esc_manager->set_throttle(6, m6);
-	esc_manager->set_throttle(7, m7);
+	esc_manager->set_throttle(0, motor_throttles[0]);
+	esc_manager->set_throttle(1, motor_throttles[1]);
+	esc_manager->set_throttle(2, motor_throttles[2]);
+	esc_manager->set_throttle(3, motor_throttles[3]);
 }
 
 void ESCController::loop(std::stop_token st) {
@@ -75,7 +96,7 @@ void ESCController::loop(std::stop_token st) {
 
 			apply_correction();
 
-			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+			std::this_thread::sleep_for(std::chrono::milliseconds(5));
 		}
 	} catch (...) {
 		exception_channel.push(std::current_exception());

@@ -265,6 +265,7 @@ void OpticalFlowTracker::update() {
 
 	auto last_save = std::chrono::steady_clock::now();
 
+	// BUG: while true watchdog
 	while (true) {
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));
 

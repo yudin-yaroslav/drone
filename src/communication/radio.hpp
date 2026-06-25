@@ -12,17 +12,45 @@
 
 namespace communication {
 
+struct [[gnu::packed]] PacketHeader {
+	uint8_t type;
+	uint32_t timestamp;
+};
+
+enum class PacketType : uint8_t {
+	orientation = 0,
+	position = 1,
+	location_gps = 2,
+	location_optical = 3,
+	altitude_barometer = 4,
+	angular_velocity_gyro = 5,
+	acceleration_accel = 6,
+	flux = 7,
+	temperature = 8,
+	pressure = 9,
+	motors = 10,
+	base_throttle = 11,
+	correction = 12,
+	PID_coeffs = 13,
+	PID_gains = 14
+};
+
 class RadioClient {
   public:
-	static constexpr std::string log_name = "RF24";
+	static constexpr std::string_view log_name = "RF24";
 
 	RadioClient(uint16_t ce_pin, uint16_t csn_pin, bool enabled = true);
 
-	void send(const void *data, size_t len);
+	void send(const void *data, size_t len, PacketType packet_type);
+	template<typename T>
+	void send(const T& data, PacketType type) {
+		send(&data, sizeof(T), type);
+	}
 
   private:
-	RF24 *radio = nullptr;
-	uint8_t address[6] = "NODE1";
+	std::unique_ptr<RF24> radio;
+	const uint8_t address[5] = {'R','X','0','0','1'};
+
 };
 
 } // namespace communication

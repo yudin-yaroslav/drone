@@ -8,44 +8,53 @@ RadioClient::RadioClient(uint16_t ce_pin, uint16_t csn_pin, bool enabled) {
 	if (!enabled)
 		return;
 
-	radio = new RF24(ce_pin, csn_pin);
+	radio = std::make_unique<RF24>(ce_pin, csn_pin);
 
 	if (!radio->begin()) {
-		format_log("Radio not responding. Check SPI wiring!", LogLevel::Warning, log_name);
-		delete radio;
-		radio = nullptr;
+		cout << format_log("Radio not responding. Check SPI wiring!", LogLevel::Warning, log_name) << endl;
+		radio.reset();
 		return;
 	}
 
-	// RF24_PA_LOW indoors
-	// RF24_PA_MAX for flight
 	radio->setPALevel(RF24_PA_LOW);
 	radio->setDataRate(RF24_1MBPS);
-
 	radio->openWritingPipe(address);
 	radio->stopListening();
 
-	std::cout << "nRF24L01+ initialized successfully" << std::endl;
+	cout << format_log("nRF24L01+ initialized successfully", LogLevel::Debug, log_name) << endl;
 }
 
-void RadioClient::send(const void *data, size_t len) {
-	if (radio == nullptr || data == nullptr || len == 0)
+void RadioClient::send(const void *data, size_t len, PacketType packet_type) {
+	if (radio == nullptr || data == nullptr || len == 0) {
 		return;
+	}
 
 	const uint8_t *byte_data = static_cast<const uint8_t *>(data);
-	size_t offset = 0;
 
-	while (offset < len) {
-		size_t chunk_size = std::min(static_cast<size_t>(32), len - offset);
+	std::array<uint8_t, 32> packet{};
+	size_t packet_len = len;
 
-		bool success = radio->write(byte_data + offset, chunk_size);
+	static const auto start = std::chrono::steady_clock::now();
+	auto duration = std::chrono::steady_clock::now() - start;
+	uint32_t timestamp = static_cast<uint32_t>(
+		std::chrono::duration_cast<std::chrono::milliseconds>(duration).count()
+	);
+	PacketHeader header{static_cast<uint8_t>(packet_type), timestamp};
 
-		if (!success) {
-			format_log("TX failed (Receiver offline/out of range?)", LogLevel::Warning, log_name);
-			return;
-		}
+	if (len + sizeof(header) > packet.size()) {
+		cout << format_log("Payload is too large for PacketType::" + std::to_string(static_cast<uint8_t>(packet_type)), LogLevel::Warning, log_name) << endl;
+		return;
+	}
 
-		offset += chunk_size;
+	std::memcpy(packet.data(), &header, sizeof(header));
+	std::memcpy(packet.data() + sizeof(header), byte_data, len);
+	packet_len = len + sizeof(header);
+
+	bool success = radio->write(packet.data(), packet_len);
+
+	if (!success) {
+		format_log("TX failed (Receiver offline/out of range?)", LogLevel::Warning, log_name);
+		return;
 	}
 }
 

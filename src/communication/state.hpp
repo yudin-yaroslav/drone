@@ -3,17 +3,21 @@
 namespace communication {
 
 #define STATE_FIELDS(X)                                                                                                          \
-	X(double, time, 0.0)                                                                                                         \
-	X(Eigen::Quaterniond, orientation, Eigen::Quaterniond::Identity())                                                           \
-	X(Eigen::Vector3d, position, Eigen::Vector3d::Zero())                                                                        \
-	X(Eigen::Vector2d, location_gps, Eigen::Vector2d::Zero())                                                                    \
-	X(Eigen::Vector2d, location_optical, Eigen::Vector2d::Zero())                                                                \
-	X(double, altitude_barometer, 0.0)                                                                                           \
-	X(Eigen::Vector3d, angular_velocity_gyro, Eigen::Vector3d::Zero())                                                           \
-	X(Eigen::Vector3d, acceleration_accel, Eigen::Vector3d::Zero())                                                              \
-	X(Eigen::Vector3d, flux, Eigen::Vector3d::Zero())                                                                            \
-	X(double, temperature, 0.0)                                                                                                  \
-	X(double, pressure, 0.0)
+	X(Eigen::Quaternionf, orientation, Eigen::Quaternionf::Identity())                                                           \
+	X(Eigen::Vector3f, position, Eigen::Vector3f::Zero())                                                                        \
+	X(Eigen::Vector2f, location_gps, Eigen::Vector2f::Zero())                                                                    \
+	X(Eigen::Vector2f, location_optical, Eigen::Vector2f::Zero())                                                                \
+	X(float, altitude_barometer, 0.0)                                                                                           \
+	X(Eigen::Vector3f, angular_velocity_gyro, Eigen::Vector3f::Zero())                                                           \
+	X(Eigen::Vector3f, acceleration_accel, Eigen::Vector3f::Zero())                                                              \
+	X(Eigen::Vector3f, flux, Eigen::Vector3f::Zero())                                                                            \
+	X(float, temperature, 0.0)                                                                                                  \
+	X(float, pressure, 0.0) \
+	X(std::array<float, 4>, motors, {0.0, 0.0, 0.0, 0.0}) \
+	X(float, base_throttle, 0.0) \
+	X(Eigen::Vector2f, correction, Eigen::Vector2f::Zero()) \
+	X(std::array<float, 2>, PID_coeffs, {0.0, 0.0, 0.0}) \
+	X(std::array<float, 6>, PID_gains, {0.0, 0.0, 0.0, 0.0, 0.0, 0.0})
 
 struct State {
 #define X(type, name, init) type name = init;
@@ -21,11 +25,11 @@ struct State {
 #undef X
 };
 
-inline std::ostream &operator<<(std::ostream &os, const Eigen::Vector2d &v) {
+inline std::ostream &operator<<(std::ostream &os, const Eigen::Vector2f &v) {
 	return os << std::fixed << std::setprecision(8) << "[" << v.x() << ", " << v.y() << "]";
 }
 
-inline std::ostream &operator<<(std::ostream &os, const Eigen::Vector3d &v) {
+inline std::ostream &operator<<(std::ostream &os, const Eigen::Vector3f &v) {
 	return os << "[" << v.x() << ", " << v.y() << ", " << v.z() << "]";
 }
 
@@ -35,9 +39,9 @@ inline void print_state(const State &state) {
 #undef X
 }
 
-static const std::string log_name = "RF24/UDP";
+static const std::string log_name = "RF24 || UDP";
 
-inline void append_value(std::string &out, const Eigen::Vector3d &v) {
+inline void append_value(std::string &out, const Eigen::Vector3f &v) {
 	char buf[128];
 	int n = std::snprintf(buf, sizeof(buf), "[%.6f, %.6f, %.6f]", v.x(), v.y(), v.z());
 	if (n < 0 || n >= static_cast<int>(sizeof(buf))) {
@@ -47,7 +51,7 @@ inline void append_value(std::string &out, const Eigen::Vector3d &v) {
 	out.append(buf, n);
 }
 
-inline void append_value(std::string &out, const Eigen::Vector2d &v) {
+inline void append_value(std::string &out, const Eigen::Vector2f &v) {
 	char buf[128];
 	int n = std::snprintf(buf, sizeof(buf), "[%.6f, %.6f]", v.x(), v.y());
 	if (n < 0 || n >= static_cast<int>(sizeof(buf))) {
@@ -57,7 +61,7 @@ inline void append_value(std::string &out, const Eigen::Vector2d &v) {
 	out.append(buf, n);
 }
 
-inline void append_value(std::string &out, const Eigen::Quaterniond &q) {
+inline void append_value(std::string &out, const Eigen::Quaternionf &q) {
 	char buf[128];
 	int n = std::snprintf(buf, sizeof(buf), "[%.6f, %.6f, %.6f, %.6f]", q.w(), q.x(), q.y(), q.z());
 	if (n < 0 || n >= static_cast<int>(sizeof(buf))) {

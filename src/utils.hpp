@@ -126,19 +126,20 @@ inline Mat3 rotation_from_to(const Vec3 &from, const Vec3 &to) {
 	return Eigen::AngleAxisd(angle, axis).toRotationMatrix();
 }
 
-inline std::string read_serial_line(int fd) {
+inline std::optional<std::string> read_serial_line(int fd, std::stop_token st) {
 	std::string line;
 	char c;
 
-	while (true) {
+	while (!st.stop_requested()) {
 		ssize_t n = read(fd, &c, 1);
 
 		if (n <= 0) {
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
 			continue;
 		}
 
 		if (c == '\n') {
-			break;
+			return line;
 		}
 
 		if (c != '\r') {
@@ -146,7 +147,7 @@ inline std::string read_serial_line(int fd) {
 		}
 	}
 
-	return line;
+	return std::nullopt;
 }
 
 inline double wrap_angle(double a) {

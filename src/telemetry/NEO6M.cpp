@@ -116,10 +116,14 @@ void NEO6M::loop(std::stop_token st) {
 		}
 
 		while (!st.stop_requested()) {
-			std::string line = read_serial_line(f_dev);
+			std::optional<std::string> line = read_serial_line(f_dev, st);
+			if (!line) {
+				cout << format_log("Recieved an empty serial line") << endl;
+				continue;
+			}
 
-			if (line.starts_with("$GPRMC")) {
-				rmc = parse_rmc(line);
+			if (line->starts_with("$GPRMC")) {
+				rmc = parse_rmc(*line);
 
 				std::lock_guard<std::mutex> lock(data_mutex);
 				location = {rmc.latitude, rmc.longitude};

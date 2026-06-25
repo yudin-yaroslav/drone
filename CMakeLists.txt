@@ -1,7 +1,7 @@
-# out = build/main
+# out = build/flight_computer
 
 cmake_minimum_required(VERSION 3.24)
-project(main)
+project(flight_computer)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
