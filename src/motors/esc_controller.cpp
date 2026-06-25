@@ -22,12 +22,12 @@ Vec2 ESCController::get_correction() {
 	return correction;
 }
 
-std::array<double, 4> ESCController::get_motor_throttle() {
+std::array<double, 4> ESCController::get_motor_throttles() {
 	std::lock_guard lock(data_mutex);
 	return motor_throttles;
 }
 
-std::array<double, 2> ESCController::get_PID_coeffs() {
+std::array<double, 3> ESCController::get_PID_coeffs() {
 	std::lock_guard lock(data_mutex);
 	return {K_p, K_i, K_d};
 }

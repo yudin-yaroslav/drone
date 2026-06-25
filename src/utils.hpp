@@ -157,3 +157,9 @@ inline double wrap_angle(double a) {
 		a += 2.0 * M_PI;
 	return a;
 }
+
+template <std::size_t N> std::array<float, N> to_float_array(const std::array<double, N> &src) {
+	std::array<float, N> dst{};
+	std::transform(src.begin(), src.end(), dst.begin(), [](double x) { return static_cast<float>(x); });
+	return dst;
+}

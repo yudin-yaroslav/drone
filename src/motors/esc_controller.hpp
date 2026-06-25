@@ -21,15 +21,16 @@ class ESCController {
 	void set_target_tilt(const Vec2 &tilt);
 	void set_base_throttle(double new_base_throttle);
 
-	Vec2 get_base_throttle();
+	double get_base_throttle();
 	Vec2 get_target_tilt();
 	Vec2 get_correction();
 	std::array<double, 4> get_motor_throttles();
+	std::array<double, 3> get_PID_coeffs();
+	std::array<double, 6> get_PID_gains();
 
 	void apply_correction();
 
   private:
-
 	void loop(std::stop_token st);
 
 	filters::Madgwick *madgwick = nullptr;
@@ -39,8 +40,8 @@ class ESCController {
 	Vec2 target_tilt{Vec2::Zero()};
 	Vec2 correction{Vec2::Zero()};
 	double base_throttle{0.2};
-	std::array<double, 4> motor_throttles[4];
-	double P_gain{0.0}, I_gain{0.0}, D_gain{0.0};
+	std::array<double, 4> motor_throttles;
+	Vec2 P_gain{Vec2::Zero()}, I_gain{Vec2::Zero()}, D_gain{Vec2::Zero()};
 	mutable std::mutex data_mutex;
 
 	std::jthread worker;

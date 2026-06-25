@@ -24,15 +24,14 @@ using namespace motors;
 
 std::atomic<bool> running = true;
 
-void signal_handler(int) {
-	running = false;
-}
+void signal_handler(int) { running = false; }
 
 int main() {
 	std::signal(SIGINT, signal_handler);
 
 	ExceptionChannel exception_channel;
 	State state{};
+	std::mutex state_mutex;
 
 	// Sensors
 	MPU6050 accel_gyro{RPI_HARDWARE, exception_channel};
@@ -68,37 +67,70 @@ int main() {
 		}
 	}
 
+	std::jthread telemetry_thread([&](std::stop_token st) {
+		while (!st.stop_requested()) {
+			std::this_thread::sleep_for(std::chrono::milliseconds(100));
+
+			State local_state;
+
+			{
+				std::lock_guard lock(state_mutex);
+
+				state.orientation = madgwick.get_orient().cast<float>();
+				// state.position = kalman.get_position();
+				// state.location_optical = optical_flow.get_location();
+				// state.location_gps = gps.get_location().cast<float>();
+				state.altitude_barometer = static_cast<float>(barometer.get_altitude());
+				state.angular_velocity_gyro = accel_gyro.get_gyro().cast<float>();
+				state.acceleration_accel = accel_gyro.get_accel().cast<float>();
+				state.flux = magnetometer.get_flux().cast<float>();
+				state.temperature = static_cast<float>(barometer.get_temperature());
+				state.pressure = static_cast<float>(barometer.get_pressure());
+
+				state = local_state;
+			}
+
+			radio.send(local_state.orientation, PacketType::orientation);
+			radio.send(local_state.altitude_barometer, PacketType::altitude_barometer);
+			radio.send(local_state.angular_velocity_gyro, PacketType::angular_velocity_gyro);
+			radio.send(local_state.acceleration_accel, PacketType::acceleration_accel);
+			radio.send(local_state.flux, PacketType::flux);
+			radio.send(local_state.temperature, PacketType::temperature);
+			radio.send(local_state.pressure, PacketType::pressure);
+		}
+	});
+
+	std::jthread PID_thread([&](std::stop_token st) {
+		while (!st.stop_requested()) {
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+
+			State local_state;
+
+			{
+				std::lock_guard lock(state_mutex);
+				state.motor_throttles = to_float_array(esc_pid.get_motor_throttles());
+				state.base_throttle = static_cast<float>(esc_pid.get_base_throttle());
+				state.correction = esc_pid.get_correction().cast<float>();
+				state.PID_coeffs = to_float_array(esc_pid.get_PID_coeffs());
+				state.PID_gains = to_float_array(esc_pid.get_PID_gains());
+
+				state = local_state;
+			}
+
+			radio.send(local_state.motor_throttles, PacketType::motor_throttles);
+			radio.send(local_state.base_throttle, PacketType::base_throttle);
+			radio.send(local_state.correction, PacketType::correction);
+			radio.send(local_state.PID_coeffs, PacketType::PID_coeffs);
+			radio.send(local_state.PID_gains, PacketType::PID_gains);
+		}
+	});
+
 	while (running) {
-		std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
 
 		while (auto eptr = exception_channel.pop()) {
 			rethrow_exception(*eptr);
 		}
-
-		state.orientation = madgwick.get_orient().cast<float>();
-		// state.position = kalman.get_position();
-		// state.location_optical = optical_flow.get_location();
-		// state.location_gps = gps.get_location().cast<float>();
-		state.altitude_barometer = static_cast<float>(barometer.get_altitude());
-		state.angular_velocity_gyro = accel_gyro.get_gyro().cast<float>();
-		state.acceleration_accel = accel_gyro.get_accel().cast<float>();
-		state.flux = magnetometer.get_flux().cast<float>();
-		state.temperature = static_cast<float>(barometer.get_temperature());
-		state.pressure = static_cast<float>(barometer.get_pressure());
-
-		radio.send(state.orientation, PacketType::orientation);
-		// radio.send(state.position, PacketType::position);
-		// radio.send(state.location_optical, PacketType::location_optical);
-		// radio.send(state.location_gps, PacketType::location_gps);
-		radio.send(state.altitude_barometer, PacketType::altitude_barometer);
-		radio.send(state.angular_velocity_gyro, PacketType::angular_velocity_gyro);
-		radio.send(state.acceleration_accel, PacketType::acceleration_accel);
-		radio.send(state.flux, PacketType::flux);
-		radio.send(state.temperature, PacketType::temperature);
-		radio.send(state.pressure, PacketType::pressure);
-
-
-		print_state(state);
 	}
 
 	return 0;
