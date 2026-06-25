@@ -105,14 +105,9 @@ void Madgwick::loop(std::stop_token st) {
 			Vec3 gyro = accel_gyro->get_gyro();	  // w
 			Vec3 mag = magnetometer->get_flux();  // m
 
-			// accel = Vec3(accel.x(), -accel.y(), -accel.z());
-			// gyro = Vec3(gyro.x(), -gyro.y(), -gyro.z());
-			// mag = Vec3(mag.x(), -mag.y(), -mag.z());
-			// mag = Vec3(-mag.y(), mag.x(), mag.z());
-
-			accel = Vec3(accel.y(), accel.x(), -accel.z());
-			gyro  = Vec3(gyro.y(),  gyro.x(),  -gyro.z());
-			mag   = Vec3(mag.y(),   mag.x(),   -mag.z());
+			accel = Vec3(accel.x(), -accel.y(), -accel.z());
+			gyro  = Vec3(gyro.x(),  -gyro.y(),  -gyro.z());
+			mag   = Vec3(mag.y(),   mag.x(),   mag.z());
 
 			double elapsed = duration<double>(now - startup_time).count();
 
@@ -120,7 +115,7 @@ void Madgwick::loop(std::stop_token st) {
 			double adaptive_beta_mag = beta_mag;
 
 			if (elapsed < 5.0) {
-				adaptive_beta_mag = beta_mag * 40.0;
+				adaptive_beta_mag = beta_mag * 80.0;
 				adaptive_beta_accel = adaptive_beta_accel * 20.0;
 			}
 

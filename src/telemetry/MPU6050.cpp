@@ -32,8 +32,8 @@ MPU6050::MPU6050(bool enabled, ExceptionChannel &exception_channel) : mock_data(
 	}
 
 	i2c_smbus_write_byte_data(f_dev, pwr_mgmt_1, 0b00000000);
-	i2c_smbus_write_byte_data(f_dev, config, 0b00000011);
-	i2c_smbus_write_byte_data(f_dev, smplrt_div, 0b00000100);
+	i2c_smbus_write_byte_data(f_dev, config, 0b00000000);
+	i2c_smbus_write_byte_data(f_dev, smplrt_div, 0b00000001);
 	i2c_smbus_write_byte_data(f_dev, gyro_config_addr, gyro_config);
 	i2c_smbus_write_byte_data(f_dev, accel_config_addr, accel_config);
 
@@ -47,7 +47,7 @@ MPU6050::MPU6050(bool enabled, ExceptionChannel &exception_channel) : mock_data(
 	i2c_smbus_write_byte_data(f_dev, 0x01, 0b00000001);
 	i2c_smbus_write_byte_data(f_dev, 0x02, 0b10000001);
 
-	i2c_smbus_write_byte_data(f_dev, 0x038, 0b00000001);
+	i2c_smbus_write_byte_data(f_dev, 0x38, 0b00000001);
 
 	read_calib();
 	if (!A_accel.isZero(0)) {
@@ -64,6 +64,11 @@ MPU6050::~MPU6050() {
 }
 
 void MPU6050::loop(std::stop_token st) {
+	using clock = std::chrono::steady_clock;
+
+	std::uint64_t sample_count = 0;
+	auto window_start = clock::now();
+
 	try {
 		if (mock_data) {
 			available = true;
@@ -107,6 +112,19 @@ void MPU6050::loop(std::stop_token st) {
 				if (!raw_accel || !raw_gyro) {
 					std::this_thread::sleep_for(std::chrono::milliseconds(100));
 					continue;
+				}
+
+				++sample_count;
+
+				auto now = clock::now();
+				auto elapsed = std::chrono::duration<double>(now - window_start).count();
+				
+				if (elapsed >= 1.0) {
+					frequency_hz.store(sample_count / elapsed,
+									   std::memory_order_relaxed);
+				
+					sample_count = 0;
+					window_start = now;
 				}
 
 				Vec3 new_accel = calc_accel(raw_accel->cast<double>());
@@ -255,20 +273,20 @@ Vec3 MPU6050::calc_gyro(Vec3 raw_gyro) const {
 }
 
 Vec3 MPU6050::get_accel() const {
-	std::lock_guard<std::mutex> lock(data_mutex);
 	if (!available) {
 		cout << format_log("Accelerometer data is not ready yet", LogLevel::Warning, log_name) << endl;
 	}
 
+	std::lock_guard<std::mutex> lock(data_mutex);
 	return accel;
 }
 
 Vec3 MPU6050::get_gyro() const {
-	std::lock_guard<std::mutex> lock(data_mutex);
 	if (!available) {
 		cout << format_log("Gyroscope data is not ready yet", LogLevel::Warning, log_name) << endl;
 	}
 
+	std::lock_guard<std::mutex> lock(data_mutex);
 	return gyro;
 }
 
@@ -397,6 +415,45 @@ void MPU6050::calibrate_accel(bool load_from_file, bool save_to_file) {
 		calibrated = true;
 		write_calib();
 	} else if (answer == 'n' || answer == 'N') {
+		cout << "Discarding new calibration data" << endl;
+	}
+}
+
+void MPU6050::calibrate_gyro() {
+	calibrated = false;
+
+	cout << format_log(
+				"Keep the IMU completely stationary during gyro calibration",
+				LogLevel::Info, log_name)
+		 << endl;
+
+	std::this_thread::sleep_for(std::chrono::seconds(2));
+
+	Vec3 sum{0.0, 0.0, 0.0};
+
+	for (size_t i = 0; i < 1000; ++i) {
+		sum += get_gyro();
+		std::this_thread::sleep_for(std::chrono::milliseconds(5));
+	}
+
+	Vec3 bias = sum / static_cast<double>(1000);
+
+	cout << format_log(
+				fmt::format("Gyro bias: {:.6f}, {:.6f}, {:.6f}",
+							bias.x(), bias.y(), bias.z()),
+				LogLevel::Info, log_name)
+		 << endl;
+
+	cout << "Save config? [y/n]" << endl;
+
+	char answer;
+	cin >> answer;
+
+	if (answer == 'y' || answer == 'Y') {
+		c_gyro = bias;
+		calibrated = true;
+		write_calib();
+	} else {
 		cout << "Discarding new calibration data" << endl;
 	}
 }

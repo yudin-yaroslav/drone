@@ -49,7 +49,7 @@ int main() {
 	ESCManager esc_manager{&pwm_manager, {0, 1, 2, 3}};
 
 	// Filters
-	Madgwick madgwick{0.1, 0.05, &accel_gyro, &magnetometer, exception_channel};
+	Madgwick madgwick{0.1, 0.02, &accel_gyro, &magnetometer, exception_channel};
 
 	// Control
 	ESCController esc_pid{&madgwick, &esc_manager, exception_channel};
@@ -57,6 +57,7 @@ int main() {
 	if (RPI_HARDWARE) {
 		if (!SENSORS_CALIBRATED) {
 			accel_gyro.calibrate_accel(true, false);
+			accel_gyro.calibrate_gyro();
 			magnetometer.calibrate_flux(true, false);
 		}
 
@@ -67,6 +68,25 @@ int main() {
 		}
 	}
 
+	std::jthread filter_thread([&](std::stop_token st) {
+		while (!st.stop_requested()) {
+			std::this_thread::sleep_for(std::chrono::milliseconds(5));
+
+			State local_state;
+
+			{
+				std::lock_guard lock(state_mutex);
+
+				state.orientation = madgwick.get_orient().cast<float>();
+				// state.position = kalman.get_position();
+
+				local_state = state;
+			}
+
+			radio.send(local_state.orientation, PacketType::orientation);
+		}
+	});
+
 	std::jthread telemetry_thread([&](std::stop_token st) {
 		while (!st.stop_requested()) {
 			std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -76,8 +96,6 @@ int main() {
 			{
 				std::lock_guard lock(state_mutex);
 
-				state.orientation = madgwick.get_orient().cast<float>();
-				// state.position = kalman.get_position();
 				// state.location_optical = optical_flow.get_location();
 				// state.location_gps = gps.get_location().cast<float>();
 				state.altitude_barometer = static_cast<float>(barometer.get_altitude());
@@ -90,21 +108,18 @@ int main() {
 				local_state = state;
 			}
 
-			radio.send(local_state.orientation, PacketType::orientation);
 			radio.send(local_state.altitude_barometer, PacketType::altitude_barometer);
 			radio.send(local_state.angular_velocity_gyro, PacketType::angular_velocity_gyro);
 			radio.send(local_state.acceleration_accel, PacketType::acceleration_accel);
 			radio.send(local_state.flux, PacketType::flux);
 			radio.send(local_state.temperature, PacketType::temperature);
 			radio.send(local_state.pressure, PacketType::pressure);
-
-			print_state(local_state);
 		}
 	});
 
 	std::jthread PID_thread([&](std::stop_token st) {
 		while (!st.stop_requested()) {
-			std::this_thread::sleep_for(std::chrono::milliseconds(1000));
+			std::this_thread::sleep_for(std::chrono::milliseconds(20));
 
 			State local_state;
 

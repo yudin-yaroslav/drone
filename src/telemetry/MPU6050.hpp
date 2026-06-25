@@ -82,8 +82,12 @@ class MPU6050 {
 
 	Vec3 get_accel() const;
 	Vec3 get_gyro() const;
+	double get_frequency() const {
+		return frequency_hz.load(std::memory_order_relaxed);
+	}
 
 	void calibrate_accel(bool load_from_file, bool save_to_file);
+	void calibrate_gyro();
 
   private:
 	std::optional<Eigen::Vector3i> read_raw_accel();
@@ -102,6 +106,7 @@ class MPU6050 {
 	mutable std::mutex data_mutex;
 	Vec3 accel{Vec3::Zero()};
 	Vec3 gyro{Vec3::Zero()};
+	std::atomic<double> frequency_hz{0.0};
 
 	Mat3 A_accel;
 	Vec3 b_accel;
