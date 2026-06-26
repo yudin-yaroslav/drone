@@ -46,7 +46,7 @@ class RadioClient {
 
   private:
 	std::unique_ptr<RF24> radio;
-	std::mutex radio_mutex;
+	// std::mutex radio_mutex;
 	const uint8_t address[5] = {'R', 'X', '0', '0', '1'};
 };
 

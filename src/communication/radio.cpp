@@ -1,3 +1,5 @@
+// BUG: NOT THREAD SAFE!!!
+
 #include "radio.hpp"
 #include "utils.hpp"
 #include <algorithm>
@@ -31,7 +33,7 @@ void RadioClient::send(const void *data, size_t len, PacketType packet_type) {
 
 	const uint8_t *byte_data = static_cast<const uint8_t *>(data);
 
-	std::lock_guard<std::mutex> lock(radio_mutex);
+	// std::lock_guard<std::mutex> lock(radio_mutex);
 
 	std::array<uint8_t, 32> packet{};
 	size_t packet_len = len;
