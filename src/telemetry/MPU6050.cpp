@@ -32,7 +32,7 @@ MPU6050::MPU6050(bool enabled, ExceptionChannel &exception_channel) : mock_data(
 	}
 
 	i2c_smbus_write_byte_data(f_dev, pwr_mgmt_1, 0b00000000);
-	i2c_smbus_write_byte_data(f_dev, config, 0b00000000);
+	i2c_smbus_write_byte_data(f_dev, config, 0x01);
 	i2c_smbus_write_byte_data(f_dev, smplrt_div, 0b00000001);
 	i2c_smbus_write_byte_data(f_dev, gyro_config_addr, gyro_config);
 	i2c_smbus_write_byte_data(f_dev, accel_config_addr, accel_config);
@@ -144,7 +144,8 @@ void MPU6050::loop(std::stop_token st) {
 }
 
 void MPU6050::read_calib() {
-	std::ifstream file(std::string(log_name) + ".txt");
+	std::string file_path = std::string(PROJECT_SOURCE_DIR) + "/config/" + std::string(log_name) + ".txt";
+	std::ifstream file(file_path);
 
 	if (!file.is_open()) {
 		throw std::runtime_error(format_log("Failed to open calibration file", LogLevel::Error, log_name));
@@ -170,7 +171,8 @@ void MPU6050::read_calib() {
 }
 
 void MPU6050::write_calib() {
-	std::ofstream file(std::string(log_name) + ".txt");
+	std::string file_path = std::string(PROJECT_SOURCE_DIR) + "/config/" + std::string(log_name) + ".txt";
+	std::ofstream file(file_path);
 
 	if (!file.is_open()) {
 		throw std::runtime_error(format_log("Failed to open calibration file for writing", LogLevel::Error, log_name));
@@ -320,7 +322,8 @@ void MPU6050::calibrate_accel(bool load_from_file, bool save_to_file) {
 	std::vector<Vec3> points;
 
 	if (load_from_file) {
-		std::ifstream file("MPU6050_points.txt");
+		std::string file_path = std::string(PROJECT_SOURCE_DIR) + "/config/" + std::string(log_name) + "_points.txt";
+		std::ifstream file(file_path);
 
 		double x, y, z;
 
@@ -380,7 +383,8 @@ void MPU6050::calibrate_accel(bool load_from_file, bool save_to_file) {
 		 << endl;
 
 	if (save_to_file) {
-		std::ofstream file("MPU6050_points.txt");
+		std::string file_path = std::string(PROJECT_SOURCE_DIR) + "/config/" + std::string(log_name) + "_points.txt";
+		std::ofstream file(file_path);
 
 		for (const auto &p : points) {
 			file << p.x() << ' ' << p.y() << ' ' << p.z() << '\n';

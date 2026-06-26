@@ -88,3 +88,7 @@ target_link_libraries(${PROJECT_NAME}
 	fmt::fmt
 	PiPCA9685::PiPCA9685
 )
+
+target_compile_definitions(${PROJECT_NAME} PRIVATE 
+    PROJECT_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+)

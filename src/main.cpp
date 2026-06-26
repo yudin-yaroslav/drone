@@ -49,7 +49,7 @@ int main() {
 	ESCManager esc_manager{&pwm_manager, {0, 1, 2, 3}};
 
 	// Filters
-	Madgwick madgwick{0.1, 0.02, &accel_gyro, &magnetometer, exception_channel};
+	Madgwick madgwick{0.1, 0.04, &accel_gyro, &magnetometer, exception_channel};
 
 	// Control
 	ESCController esc_pid{&madgwick, &esc_manager, exception_channel};
@@ -89,7 +89,7 @@ int main() {
 
 	std::jthread telemetry_thread([&](std::stop_token st) {
 		while (!st.stop_requested()) {
-			std::this_thread::sleep_for(std::chrono::milliseconds(100));
+			std::this_thread::sleep_for(std::chrono::milliseconds(20));
 
 			State local_state;
 
@@ -102,8 +102,8 @@ int main() {
 				state.angular_velocity_gyro = accel_gyro.get_gyro().cast<float>();
 				state.acceleration_accel = accel_gyro.get_accel().cast<float>();
 				state.flux = magnetometer.get_flux().cast<float>();
-				state.temperature = static_cast<float>(barometer.get_temperature());
-				state.pressure = static_cast<float>(barometer.get_pressure());
+				// state.temperature = static_cast<float>(barometer.get_temperature());
+				// state.pressure = static_cast<float>(barometer.get_pressure());
 
 				local_state = state;
 			}
@@ -112,8 +112,8 @@ int main() {
 			radio.send(local_state.angular_velocity_gyro, PacketType::angular_velocity_gyro);
 			radio.send(local_state.acceleration_accel, PacketType::acceleration_accel);
 			radio.send(local_state.flux, PacketType::flux);
-			radio.send(local_state.temperature, PacketType::temperature);
-			radio.send(local_state.pressure, PacketType::pressure);
+			// radio.send(local_state.temperature, PacketType::temperature);
+			// radio.send(local_state.pressure, PacketType::pressure);
 		}
 	});
 

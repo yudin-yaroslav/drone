@@ -114,8 +114,8 @@ void Madgwick::loop(std::stop_token st) {
 			double adaptive_beta_accel = get_adaptive_beta_accel(accel);
 			double adaptive_beta_mag = beta_mag;
 
-			if (elapsed < 5.0) {
-				adaptive_beta_mag = beta_mag * 80.0;
+			if (elapsed < 10.0) {
+				adaptive_beta_mag = beta_mag * 40.0;
 				adaptive_beta_accel = adaptive_beta_accel * 20.0;
 			}
 

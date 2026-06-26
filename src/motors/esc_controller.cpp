@@ -44,10 +44,10 @@ void ESCController::apply_correction() {
 	const double pitch = correction.y();
 
 	// FIX: roll-pitch apply check sensor orientation
-	motor_throttles[0] = base_throttle; // front
-	motor_throttles[1] = base_throttle; // right
-	motor_throttles[2] = base_throttle; // rear
-	motor_throttles[3] = base_throttle; // left
+	motor_throttles[0] = base_throttle - pitch; // front
+	motor_throttles[1] = base_throttle - roll; // left
+	motor_throttles[2] = base_throttle + pitch; // rear
+	motor_throttles[3] = base_throttle + roll; // right
 
 	esc_manager->set_throttle(0, motor_throttles[0]);
 	esc_manager->set_throttle(1, motor_throttles[1]);

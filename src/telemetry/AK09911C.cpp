@@ -127,7 +127,8 @@ void AK09911C::loop(std::stop_token st) {
 }
 
 void AK09911C::read_calib() {
-	std::ifstream file(std::string(log_name) + ".txt");
+	std::string file_path = std::string(PROJECT_SOURCE_DIR) + "/config/" + std::string(log_name) + ".txt";
+	std::ifstream file(file_path);
 
 	if (!file.is_open()) {
 		throw std::runtime_error(format_log("Failed to open calibration file", LogLevel::Error, log_name));
@@ -149,7 +150,8 @@ void AK09911C::read_calib() {
 }
 
 void AK09911C::write_calib() {
-	std::ofstream file(std::string(log_name) + ".txt");
+	std::string file_path = std::string(PROJECT_SOURCE_DIR) + "/config/" + std::string(log_name) + ".txt";
+	std::ofstream file(file_path);
 
 	if (!file.is_open()) {
 		throw std::runtime_error(format_log("Failed to open calibration file for writing", LogLevel::Error, log_name));
@@ -224,7 +226,8 @@ void AK09911C::calibrate_flux(bool load_from_file, bool save_to_file) {
 	std::vector<Vec3> points;
 
 	if (load_from_file) {
-		std::ifstream file("AK09911C_points.txt");
+		std::string file_path = std::string(PROJECT_SOURCE_DIR) + "/config/" + std::string(log_name) + "_points.txt";
+		std::ifstream file(file_path);
 
 		if (!file.is_open()) {
 			throw std::runtime_error(format_log("Failed to open points file", LogLevel::Error, log_name));
@@ -257,7 +260,8 @@ void AK09911C::calibrate_flux(bool load_from_file, bool save_to_file) {
 	}
 
 	if (save_to_file) {
-		std::ofstream file("AK09911C_points.txt");
+		std::string file_path = std::string(PROJECT_SOURCE_DIR) + "/config/" + std::string(log_name) + "_points.txt";
+		std::ofstream file(file_path);
 
 		if (!file.is_open()) {
 			throw std::runtime_error(format_log("Failed to open points file for writing", LogLevel::Error, log_name));
