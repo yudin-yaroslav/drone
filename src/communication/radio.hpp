@@ -34,7 +34,7 @@ enum class PacketType : uint8_t {
 	PID_gains = 14,
 };
 
-struct ReceivedPacket {
+struct ReceivedPacnet {
 	PacketHeader header;
 	std::array<uint8_t, 32 - sizeof(PacketHeader)> payload{};
 };
@@ -50,7 +50,7 @@ class RadioClient {
 	void send(const void *data, size_t len, PacketType packet_type);
 	template <typename T> void send(const T &data, PacketType type) { send(&data, sizeof(T), type); }
 
-	std::optional<ReceivedPacket> try_receive();
+	void handle_reply(ReceivedPacket);
 
   private:
 	std::unique_ptr<RF24> radio;

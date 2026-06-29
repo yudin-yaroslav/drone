@@ -77,7 +77,7 @@ void RadioClient::send(const void *data, size_t len, PacketType packet_type) {
 	}
 }
 
-std::optional<ReceivedPacket> RadioClient::try_receive() {
+void RadioClient::handle_reply() {
 	if (radio == nullptr) {
 		return std::nullopt;
 	}
