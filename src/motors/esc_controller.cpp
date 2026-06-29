@@ -2,14 +2,21 @@
 
 namespace motors {
 
-void ESCController::set_target_tilt(const Vec2 &tilt) {
+void ESCController::set_target_tilt(const Vec2 &new_tilt) {
 	std::lock_guard lock(data_mutex);
-	target_tilt = tilt;
+	target_tilt = new_tilt;
 }
 
 void ESCController::set_base_throttle(double new_base_throttle) {
 	std::lock_guard lock(data_mutex);
 	base_throttle = new_base_throttle;
+}
+
+void ESCController::set_PID_coeffs(std::array<float, 3> new_PID_coeffs) {
+	std::lock_guard lock(data_mutex);
+	K_p = new_PID_coeffs[0];
+	K_i = new_PID_coeffs[1];
+	K_d = new_PID_coeffs[2];
 }
 
 double ESCController::get_base_throttle() {
@@ -45,9 +52,9 @@ void ESCController::apply_correction() {
 
 	// FIX: roll-pitch apply check sensor orientation
 	motor_throttles[0] = base_throttle - pitch; // front
-	motor_throttles[1] = base_throttle - roll; // left
+	motor_throttles[1] = base_throttle - roll;	// left
 	motor_throttles[2] = base_throttle + pitch; // rear
-	motor_throttles[3] = base_throttle + roll; // right
+	motor_throttles[3] = base_throttle + roll;	// right
 
 	esc_manager->set_throttle(0, motor_throttles[0]);
 	esc_manager->set_throttle(1, motor_throttles[1]);

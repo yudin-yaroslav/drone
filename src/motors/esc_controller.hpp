@@ -7,10 +7,6 @@ namespace motors {
 
 class ESCController {
   public:
-	static constexpr double K_p = 0.2;
-	static constexpr double K_i = 0.0005;
-	static constexpr double K_d = 0.01;
-
 	static constexpr std::string_view log_name = "ESCController";
 
 	ESCController(filters::Madgwick *madgwick, ESCManager *esc_manager, ExceptionChannel &exception_channel)
@@ -18,8 +14,9 @@ class ESCController {
 		worker = std::jthread(&ESCController::loop, this);
 	}
 
-	void set_target_tilt(const Vec2 &tilt);
+	void set_target_tilt(const Vec2 &new_tilt);
 	void set_base_throttle(double new_base_throttle);
+	void set_PID_coeffs(std::array<float, 3> new_PID_coeffs);
 
 	double get_base_throttle();
 	Vec2 get_target_tilt();
@@ -35,6 +32,10 @@ class ESCController {
 
 	filters::Madgwick *madgwick = nullptr;
 	ESCManager *esc_manager = nullptr;
+
+	double K_p = 0.2;
+	double K_i = 0.0005;
+	double K_d = 0.01;
 
 	Quat orient;
 	Vec2 target_tilt{Vec2::Zero()};
