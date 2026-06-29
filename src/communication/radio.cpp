@@ -2,7 +2,6 @@
 
 #include "radio.hpp"
 #include "utils.hpp"
-#include <algorithm>
 
 namespace communication {
 
@@ -20,8 +19,13 @@ RadioClient::RadioClient(uint16_t ce_pin, uint16_t csn_pin, bool enabled) {
 
 	radio->setPALevel(RF24_PA_LOW);
 	radio->setDataRate(RF24_1MBPS);
+
+	radio->disableDynamicPayloads();
+	radio->setPayloadSize(32);
+
 	radio->openWritingPipe(address);
-	radio->stopListening();
+	radio->openReadingPipe(1, address);
+	radio->startListening();
 
 	cout << format_log("nRF24L01+ initialized successfully", LogLevel::Debug, log_name) << endl;
 }
@@ -33,20 +37,18 @@ void RadioClient::send(const void *data, size_t len, PacketType packet_type) {
 
 	const uint8_t *byte_data = static_cast<const uint8_t *>(data);
 
-	// std::lock_guard<std::mutex> lock(radio_mutex);
-
 	std::array<uint8_t, 32> packet{};
 	size_t packet_len = len;
 
 	static const auto start = std::chrono::steady_clock::now();
 	auto duration = std::chrono::steady_clock::now() - start;
-	uint32_t timestamp = static_cast<uint32_t>(
-		std::chrono::duration_cast<std::chrono::milliseconds>(duration).count()
-	);
+	uint32_t timestamp = static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(duration).count());
 	PacketHeader header{static_cast<uint8_t>(packet_type), timestamp};
 
 	if (len + sizeof(header) > packet.size()) {
-		cout << format_log("Payload is too large for PacketType::" + std::to_string(static_cast<uint8_t>(packet_type)), LogLevel::Warning, log_name) << endl;
+		cout << format_log("Payload is too large for PacketType::" + std::to_string(static_cast<uint8_t>(packet_type)),
+						   LogLevel::Warning, log_name)
+			 << endl;
 		return;
 	}
 
@@ -54,12 +56,33 @@ void RadioClient::send(const void *data, size_t len, PacketType packet_type) {
 	std::memcpy(packet.data() + sizeof(header), byte_data, len);
 	packet_len = len + sizeof(header);
 
+	radio->stopListening();
 	bool success = radio->write(packet.data(), packet_len);
+	radio->startListening();
 
 	if (!success) {
 		format_log("TX failed (Receiver offline/out of range?)", LogLevel::Warning, log_name);
 		return;
 	}
+}
+
+std::optional<ReceivedPacket> RadioClient::try_receive() {
+	if (radio == nullptr) {
+		return std::nullopt;
+	}
+
+	if (!radio->available()) {
+		return std::nullopt;
+	}
+
+	std::array<uint8_t, 32> raw{};
+	radio->read(raw.data(), raw.size());
+
+	ReceivedPacket out{};
+	std::memcpy(&out.header, raw.data(), sizeof(PacketHeader));
+	std::memcpy(out.payload.data(), raw.data() + sizeof(PacketHeader), 32 - sizeof(PacketHeader));
+
+	return out;
 }
 
 } // namespace communication

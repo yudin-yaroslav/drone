@@ -6,9 +6,6 @@
 #pragma once
 
 #include <RF24.h>
-#include <cstddef>
-#include <cstdint>
-#include <string>
 
 namespace communication {
 
@@ -16,6 +13,8 @@ struct [[gnu::packed]] PacketHeader {
 	uint8_t type;
 	uint32_t timestamp;
 };
+
+static_assert(sizeof(PacketHeader) == 5);
 
 enum class PacketType : uint8_t {
 	orientation = 0,
@@ -32,7 +31,13 @@ enum class PacketType : uint8_t {
 	base_throttle = 11,
 	correction = 12,
 	PID_coeffs = 13,
-	PID_gains = 14
+	PID_gains = 14,
+};
+
+struct ReceivedPacket {
+	PacketHeader header;
+	std::array<uint8_t, 32 - sizeof(PacketHeader)> payload{};
+	size_t payload_len{};
 };
 
 class RadioClient {
@@ -43,6 +48,8 @@ class RadioClient {
 
 	void send(const void *data, size_t len, PacketType packet_type);
 	template <typename T> void send(const T &data, PacketType type) { send(&data, sizeof(T), type); }
+
+	std::optional<ReceivedPacket> try_receive();
 
   private:
 	std::unique_ptr<RF24> radio;
