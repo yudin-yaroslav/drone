@@ -51,6 +51,7 @@ int main() {
 
 	// Control
 	ESCController esc_pid{&madgwick, &esc_manager, exception_channel};
+	radio.attach_pid_controller(&esc_pid);
 
 	if (RPI_HARDWARE) {
 		if (!SENSORS_CALIBRATED) {

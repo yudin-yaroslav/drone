@@ -40,7 +40,7 @@ class ESCController {
 	Quat orient;
 	Vec2 target_tilt{Vec2::Zero()};
 	Vec2 correction{Vec2::Zero()};
-	double base_throttle{0.2};
+	double base_throttle{0.0};
 	std::array<double, 4> motor_throttles;
 	Vec2 P_gain{Vec2::Zero()}, I_gain{Vec2::Zero()}, D_gain{Vec2::Zero()};
 	mutable std::mutex data_mutex;

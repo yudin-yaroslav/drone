@@ -54,6 +54,10 @@ class RadioClient {
 	RadioClient(uint16_t ce_pin, uint16_t csn_pin, bool enabled = true);
 	~RadioClient();
 
+	void attach_pid_controller(motors::ESCController *new_pid_controller) {
+		pid_controller = new_pid_controller;
+	}
+
 	void send(const void *data, size_t len, PacketType packet_type);
 	template <typename T> void send(const T &data, PacketType type) { send(&data, sizeof(T), type); }
 
