@@ -37,8 +37,9 @@ enum class PacketType : uint8_t {
 struct ReceivedPacket {
 	PacketHeader header;
 	std::array<uint8_t, 32 - sizeof(PacketHeader)> payload{};
-	size_t payload_len{};
 };
+
+static_assert(sizeof(ReceivedPacket) == 32);
 
 class RadioClient {
   public:
@@ -54,7 +55,8 @@ class RadioClient {
   private:
 	std::unique_ptr<RF24> radio;
 	// std::mutex radio_mutex;
-	const uint8_t address[5] = {'R', 'X', '0', '0', '1'};
+	const uint8_t rpi_addr[5] = {'R', 'P', 'I', '0', '1'};
+	const uint8_t arduino_addr[5] = {'A', 'R', 'D', '0', '1'};
 };
 
 } // namespace communication

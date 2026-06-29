@@ -20,12 +20,14 @@ RadioClient::RadioClient(uint16_t ce_pin, uint16_t csn_pin, bool enabled) {
 	radio->setPALevel(RF24_PA_LOW);
 	radio->setDataRate(RF24_1MBPS);
 
-	radio->disableDynamicPayloads();
-	radio->setPayloadSize(32);
+	radio->enableDynamicPayloads();
+	radio->enableAckPayload();
+	radio->setAutoAck(true);
 
-	radio->openWritingPipe(address);
-	radio->openReadingPipe(1, address);
-	radio->startListening();
+	radio->openWritingPipe(arduino_addr);
+	radio->openReadingPipe(1, rpi_addr);
+
+	radio->stopListening();
 
 	cout << format_log("nRF24L01+ initialized successfully", LogLevel::Debug, log_name) << endl;
 }
@@ -56,13 +58,22 @@ void RadioClient::send(const void *data, size_t len, PacketType packet_type) {
 	std::memcpy(packet.data() + sizeof(header), byte_data, len);
 	packet_len = len + sizeof(header);
 
-	radio->stopListening();
 	bool success = radio->write(packet.data(), packet_len);
-	radio->startListening();
-
 	if (!success) {
-		format_log("TX failed (Receiver offline/out of range?)", LogLevel::Warning, log_name);
+		cout << format_log("TX failed (Receiver offline/out of range?)", LogLevel::Warning, log_name) << endl;
 		return;
+	}
+
+	uint8_t pipe = 0;
+	if (radio->available(&pipe)) {
+		std::array<uint8_t, 32> raw{};
+		radio->read(raw.data(), raw.size());
+
+		ReceivedPacket reply{};
+		std::memcpy(&reply.header, raw.data(), sizeof(PacketHeader));
+		std::memcpy(reply.payload.data(), raw.data() + sizeof(PacketHeader), 32 - sizeof(PacketHeader));
+
+		// handle reply here
 	}
 }
 

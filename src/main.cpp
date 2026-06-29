@@ -1,5 +1,3 @@
-// TODO: save config files elsewhere, not in build/
-
 #include "AK09911C.hpp"
 #include "BMP180.hpp"
 #include "MPU6050.hpp"
