@@ -7,7 +7,7 @@
 namespace communication {
 
 RadioClient::RadioClient(uint16_t ce_pin, uint16_t csn_pin, bool enabled, ExceptionChannel &exception_channel)
-	: ce_pin(ce_pin), csn_pin(csn_pin), enabled(enabled), exception_channel(exception_channel) {
+	: ce_pin(ce_pin), csn_pin(csn_pin), enabled(enabled), exception_channel(exception_channel), is_transmitting(false) {
 
 	if (init()) {
 		cout << format_log("nRF24L01+ initialized successfully", LogLevel::Debug, log_name) << endl;
@@ -15,8 +15,8 @@ RadioClient::RadioClient(uint16_t ce_pin, uint16_t csn_pin, bool enabled, Except
 		exception_channel.push(
 			std::make_exception_ptr(std::runtime_error(format_log("Failed to initialize nRF24L01+", LogLevel::Error, log_name))));
 	}
-	worker = std::jthread(&RadioClient::loop, this);
 }
+
 
 RadioClient::~RadioClient() = default;
 
@@ -34,29 +34,22 @@ bool RadioClient::init() {
 
 	radio->setPALevel(RF24_PA_LOW);
 	radio->setDataRate(RF24_1MBPS);
+	// radio->setRetries(5, 15);
 
 	radio->enableDynamicPayloads();
 	radio->enableAckPayload();
 	radio->setAutoAck(true);
 
 	radio->openWritingPipe(arduino_addr);
-	radio->openReadingPipe(1, rpi_addr);
-
 	radio->stopListening();
 
+	is_transmitting = false;
 	return true;
 }
 
 void RadioClient::send(const void *data, size_t len, PacketType packet_type) {
-	if (radio == nullptr || data == nullptr || len == 0) {
-		return;
-	}
-
-	if (len > sizeof(Packet::payload)) {
-		cout << format_log("Payload is too large for PacketType::" + std::to_string(packet_type), LogLevel::Warning, log_name)
-			 << endl;
-		return;
-	}
+	if (data == nullptr || len == 0) return;
+	if (len > sizeof(Packet::payload)) return;
 
 	static const auto start = std::chrono::steady_clock::now();
 	auto duration = std::chrono::steady_clock::now() - start;
@@ -66,11 +59,10 @@ void RadioClient::send(const void *data, size_t len, PacketType packet_type) {
 	packet.header = PacketHeader{packet_type, timestamp};
 	std::memcpy(packet.payload.data(), data, len);
 
-	{
-		std::lock_guard<std::mutex> lock(queue_mutex);
-		tx_queue.push(packet);
+	if (tx_queue.size() > 20) {
+		tx_queue.pop(); 
 	}
-	queue_cv.notify_one();
+	tx_queue.push(packet);
 }
 
 void RadioClient::send(std::string_view message) {
@@ -97,36 +89,41 @@ void RadioClient::send(std::string_view message) {
 	}
 }
 
-void RadioClient::loop(std::stop_token st) {
-	while (!st.stop_requested()) {
-		Packet packet{};
+void RadioClient::update() {
+	if (!enabled) return;
 
-		{
-			std::unique_lock<std::mutex> lock(queue_mutex);
-			queue_cv.wait(lock, [&] { return st.stop_requested() || !tx_queue.empty(); });
-
-			if (st.stop_requested()) {
-				break;
-			}
-
-			packet = tx_queue.front();
-			tx_queue.pop();
+	// Throttled non-blocking re-initialization if the radio goes missing (prevents loop stalling)
+	if (!radio) {
+		static auto last_reconnect = std::chrono::steady_clock::now();
+		auto now = std::chrono::steady_clock::now();
+		if (now - last_reconnect > std::chrono::seconds(1)) {
+			last_reconnect = now;
+			cout << format_log("Radio missing, attempting non-blocking init", LogLevel::Warning, log_name) << endl;
+			init();
 		}
+		return;
+	}
 
-		if (!radio) {
-			if (!init()) {
-				continue;
-			}
-		}
+	// Poll hardware status flags instantly via SPI (Non-blocking)
+	bool tx_ok = false;
+	bool tx_fail = false;
+	bool rx_ready = false;
+	radio->whatHappened(tx_ok, tx_fail, rx_ready);
 
-		bool success = radio->write(&packet, sizeof(packet));
-		if (!success) {
-			cout << format_log("TX failed (Receiver offline/out of range?)", LogLevel::Warning, log_name) << endl;
-			continue;
-		}
+	if (tx_ok) {
+		is_transmitting = false;
+	}
 
+	if (tx_fail) {
+		is_transmitting = false;
+		radio->flush_tx(); // Evict jammed packets from the hardware FIFO immediately
+		cout << format_log("TX failed (Receiver offline or out of range)", LogLevel::Warning, log_name) << endl;
+	}
+
+	// Read incoming packets or ACK payloads
+	if (rx_ready || radio->available()) {
 		uint8_t pipe = 0;
-		if (radio->available(&pipe)) {
+		while (radio->available(&pipe)) {
 			std::array<uint8_t, 32> raw{};
 			radio->read(raw.data(), raw.size());
 
@@ -137,19 +134,25 @@ void RadioClient::loop(std::stop_token st) {
 			handle_reply(reply);
 		}
 	}
+
+	// If hardware is free and data is ready, trigger the next non-blocking transfer
+	if (!is_transmitting && !tx_queue.empty()) {
+		Packet packet = tx_queue.front();
+		tx_queue.pop();
+
+		// startWrite loads the hardware FIFO and commands transmission without waiting for an ACK response
+		radio->startWrite(&packet, sizeof(packet), false);
+		is_transmitting = true;
+	}
 }
 
 void RadioClient::handle_reply(const Packet &reply) {
-	if (pid_controller == nullptr) {
-		cout << format_log("Payload received, but no PID controller attached to handle it", LogLevel::Warning, log_name) << endl;
-		return;
-	}
+	if (pid_controller == nullptr) return;
 
 	switch (reply.header.type) {
 	case PacketType::set_base_throttle:
 		pid_controller->set_base_throttle(read_payload<float>(reply));
 		break;
-
 	case PacketType::set_PID_coeffs:
 		pid_controller->set_PID_coeffs(read_payload<std::array<float, 3>>(reply));
 		break;
@@ -158,5 +161,4 @@ void RadioClient::handle_reply(const Packet &reply) {
 		break;
 	}
 }
-
 } // namespace communication

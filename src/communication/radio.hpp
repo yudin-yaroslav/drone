@@ -49,11 +49,11 @@ struct Packet {
 
 static_assert(sizeof(Packet) == 32);
 
-struct TextFragment {
+struct [[gnu::packed]] TextFragment {
 	uint16_t message_id;
 	uint8_t fragment;
 	uint8_t fragments;
-	char data[24];
+	char data[23];
 };
 
 class RadioClient {
@@ -69,7 +69,7 @@ class RadioClient {
 	void send(std::string_view message);
 	template <typename T> void send(const T &data, PacketType type) { send(&data, sizeof(T), type); }
 
-	void handle_reply(const Packet &reply);
+	void update();
 
   private:
 	std::unique_ptr<RF24> radio;
@@ -82,7 +82,7 @@ class RadioClient {
 	bool enabled{true};
 
 	bool init();
-	void loop(std::stop_token st);
+	void handle_reply(const Packet &reply);
 
 	template <typename T> T read_payload(const Packet &packet) {
 		T value;
@@ -90,10 +90,8 @@ class RadioClient {
 		return value;
 	}
 
-	std::mutex queue_mutex;
 	std::queue<Packet> tx_queue;
-	std::condition_variable queue_cv;
-	std::jthread worker;
+	bool is_transmitting = false;
 	ExceptionChannel &exception_channel;
 };
 

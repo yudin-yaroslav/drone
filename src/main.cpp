@@ -34,8 +34,8 @@ int main() {
 	// Communication
 	UDPClient udp{"192.168.0.101", 5005, true};
 	RadioClient radio{22, 0, RPI_HARDWARE, exception_channel};
-	RadioStreamBuf radio_stream(std::cout.rdbuf(), &radio);
-	std::cout.rdbuf(&radio_stream);
+	// RadioStreamBuf radio_stream(std::cout.rdbuf(), &radio);
+	// std::cout.rdbuf(&radio_stream);
 
 	// Sensors
 	MPU6050 accel_gyro{RPI_HARDWARE, exception_channel};
@@ -55,19 +55,20 @@ int main() {
 	ESCController esc_pid{&madgwick, &esc_manager, exception_channel};
 	radio.attach_pid_controller(&esc_pid);
 
-	if (RPI_HARDWARE) {
-		if (!SENSORS_CALIBRATED) {
-			accel_gyro.calibrate_accel(true, false);
-			accel_gyro.calibrate_gyro();
-			magnetometer.calibrate_flux(true, false);
-		}
-
-		if (!ESC_CALIBRATED) {
-			esc_manager.calibrate_all();
-		} else {
-			esc_manager.arm_all();
-		}
-	}
+	// if (RPI_HARDWARE) {
+	// 	if (!SENSORS_CALIBRATED) {
+	// 		accel_gyro.calibrate_accel(true, false);
+	// 		accel_gyro.calibrate_gyro();
+	// 		magnetometer.calibrate_flux(true, false);
+	// 	}
+	//
+	// 	if (!ESC_CALIBRATED) {
+	// 		esc_manager.calibrate_all();
+	// 	} else {
+	// 		esc_manager.arm_all();
+	// 	}
+	// }
+	std::this_thread::sleep_for(std::chrono::milliseconds(500));
 
 	std::jthread radio_thread([&](std::stop_token st) {
 		using namespace std::chrono;
@@ -129,7 +130,11 @@ int main() {
 				radio.send(local_state.correction, PacketType::correction);
 				radio.send(local_state.PID_coeffs, PacketType::PID_coeffs);
 				radio.send(local_state.PID_gains, PacketType::PID_gains);
+
+				radio.update();
 			}
+
+			radio.update();
 
 			std::this_thread::sleep_for(milliseconds(1));
 		}
