@@ -9,3 +9,4 @@ Makefile
 *.so
 *.log
 .cache/
+logs/

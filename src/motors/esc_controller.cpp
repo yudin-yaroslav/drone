@@ -58,6 +58,16 @@ void ESCController::apply_correction() {
 	esc_manager->set_throttle(3, motor_throttles[3]);
 }
 
+void ESCController::update_coeffs_ziegler_nichols(double K_u, double T_u) {
+	K_p = 0.6*K_u;
+	
+	double T_i = T_u/2;
+	double T_d = T_u/8;
+
+	K_i = K_p / T_i;
+	K_d = K_p * T_d;
+}
+
 void ESCController::loop(std::stop_token st) {
 	try {
 		Vec2 prev_error = Vec2::Zero();

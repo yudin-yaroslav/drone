@@ -48,6 +48,9 @@ class AK09911C {
 
 	Vec3 get_flux() const;
 	double get_yaw() const;
+	double get_frequency() const {
+		return frequency_hz.load(std::memory_order_relaxed);
+	}
 
 	void calibrate_flux(bool load_from_file, bool save_to_file);
 
@@ -63,6 +66,7 @@ class AK09911C {
 
 	mutable std::mutex data_mutex;
 	Vec3 flux{Vec3::Zero()};
+	std::atomic<double> frequency_hz{0.0};
 
 	Mat3 A_flux;
 	Vec3 b_flux;

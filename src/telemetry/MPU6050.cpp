@@ -114,6 +114,16 @@ void MPU6050::loop(std::stop_token st) {
 					continue;
 				}
 
+				Vec3 new_accel = calc_accel(raw_accel->cast<double>());
+				Vec3 new_gyro = calc_gyro(raw_gyro->cast<double>());
+
+				{
+					std::lock_guard<std::mutex> lock(data_mutex);
+					accel = new_accel;
+					gyro = new_gyro;
+					available = true;
+				}
+
 				++sample_count;
 
 				auto now = clock::now();
@@ -125,16 +135,6 @@ void MPU6050::loop(std::stop_token st) {
 				
 					sample_count = 0;
 					window_start = now;
-				}
-
-				Vec3 new_accel = calc_accel(raw_accel->cast<double>());
-				Vec3 new_gyro = calc_gyro(raw_gyro->cast<double>());
-
-				{
-					std::lock_guard<std::mutex> lock(data_mutex);
-					accel = new_accel;
-					gyro = new_gyro;
-					available = true;
 				}
 			}
 		}

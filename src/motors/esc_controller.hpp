@@ -11,6 +11,8 @@ class ESCController {
 
 	ESCController(filters::Madgwick *madgwick, ESCManager *esc_manager, ExceptionChannel &exception_channel)
 		: madgwick(madgwick), esc_manager(esc_manager), exception_channel(exception_channel) {
+		// update_coeffs_ziegler_nichols(1.6, 0.58);
+
 		worker = std::jthread(&ESCController::loop, this);
 	}
 
@@ -32,15 +34,17 @@ class ESCController {
 
 	bool is_halted() const { return halted.load(std::memory_order_relaxed); }
 
+	void update_coeffs_ziegler_nichols(double K_u, double T_u);
+
   private:
 	void loop(std::stop_token st);
 
 	filters::Madgwick *madgwick = nullptr;
 	ESCManager *esc_manager = nullptr;
 
-	double K_p = 0.2;
-	double K_i = 0.0005;
-	double K_d = 0.01;
+	double K_p = 1.25;
+	double K_i = 0.001;
+	double K_d = 0.07;
 
 	const Vec2 com_offset{0.0, 0.0};
 	const double arm_length = 20.0;

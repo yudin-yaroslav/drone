@@ -51,6 +51,11 @@ AK09911C::~AK09911C() {
 }
 
 void AK09911C::loop(std::stop_token st) {
+	using clock = std::chrono::steady_clock;
+
+	std::uint64_t sample_count = 0;
+	auto window_start = clock::now();
+
 	try {
 		using namespace std::chrono_literals;
 
@@ -119,6 +124,19 @@ void AK09911C::loop(std::stop_token st) {
 				std::lock_guard lock(data_mutex);
 				flux = calc_flux(raw_flux->cast<double>());
 				available = true;
+			}
+
+			++sample_count;
+
+			auto now = clock::now();
+			auto elapsed = std::chrono::duration<double>(now - window_start).count();
+			
+			if (elapsed >= 1.0) {
+				frequency_hz.store(sample_count / elapsed,
+								   std::memory_order_relaxed);
+			
+				sample_count = 0;
+				window_start = now;
 			}
 		}
 	} catch (...) {

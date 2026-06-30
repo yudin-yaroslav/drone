@@ -32,7 +32,7 @@ int main() {
 	std::mutex state_mutex;
 
 	// Communication
-	UDPClient udp{"192.168.0.101", 5005, true};
+	// UDPClient udp{"192.168.0.101", 5005, true};
 	RadioClient radio{22, 0, RPI_HARDWARE, exception_channel};
 	RadioStreamBuf radio_stream(std::cout.rdbuf(), &radio);
 	std::cout.rdbuf(&radio_stream);
@@ -137,6 +137,18 @@ int main() {
 			}
 
 			std::this_thread::sleep_for(milliseconds(1));
+		}
+	});
+
+	std::jthread frequency_thread([&](std::stop_token st) {
+		using namespace std::chrono;
+
+		while (!st.stop_requested()) {
+			std::this_thread::sleep_for(milliseconds(1000));
+
+			cout << "Madgwick frequency: " << madgwick.get_frequency() << " Hz;  ";
+			cout << "Accel and Gyro frequency: " << accel_gyro.get_frequency() << " Hz;  ";
+			cout << "Magnetometer frequency: " << magnetometer.get_frequency() << " Hz\n";
 		}
 	});
 

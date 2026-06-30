@@ -8,6 +8,8 @@
 //   AK09911C +X and MPU6050 +Y are collinear.
 //   AK09911C +Y and MPU6050 +X are collinear.
 
+// TODO: frequency management
+
 #include "madgwick.hpp"
 
 using namespace std::chrono;
@@ -78,10 +80,15 @@ double Madgwick::get_adaptive_beta_accel(const Vec3 &a) {
 }
 
 void Madgwick::loop(std::stop_token st) {
+	using clock = std::chrono::steady_clock;
+
+	auto startup_time = steady_clock::now();
+
+	std::uint64_t sample_count = 0;
+	auto window_start = clock::now();
+
 	try {
 		std::this_thread::sleep_for(std::chrono::seconds(1));
-
-		auto startup_time = steady_clock::now();
 
 		while (!st.stop_requested()) {
 			static auto last_start = steady_clock::now();
@@ -104,8 +111,8 @@ void Madgwick::loop(std::stop_token st) {
 			Vec3 mag = magnetometer->get_flux();  // m
 
 			accel = Vec3(accel.x(), -accel.y(), -accel.z());
-			gyro  = Vec3(gyro.x(),  -gyro.y(),  -gyro.z());
-			mag   = Vec3(mag.y(),   mag.x(),   mag.z());
+			gyro = Vec3(gyro.x(), -gyro.y(), -gyro.z());
+			mag = Vec3(mag.y(), mag.x(), mag.z());
 
 			double elapsed = duration<double>(now - startup_time).count();
 
@@ -166,13 +173,25 @@ void Madgwick::loop(std::stop_token st) {
 				orient.normalize();
 			}
 
-			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+			std::this_thread::sleep_for(std::chrono::milliseconds(2));
+
+			++sample_count;
+
+			auto freq_now = clock::now();
+			auto freq_elapsed = std::chrono::duration<double>(freq_now - window_start).count();
+			
+			if (elapsed >= 1.0) {
+				frequency_hz.store(sample_count / freq_elapsed,
+								   std::memory_order_relaxed);
+			
+				sample_count = 0;
+				window_start = freq_now;
+			}
 		}
 	} catch (...) {
 		exception_channel.push(std::current_exception());
 	}
 }
-
 const Quat Madgwick::get_orient() const {
 	std::lock_guard lock(data_mutex);
 	return orient;

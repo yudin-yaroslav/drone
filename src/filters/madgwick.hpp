@@ -14,6 +14,9 @@ class Madgwick {
 
 	const Quat get_orient() const;
 	const Vec2 get_tilt() const;
+	double get_frequency() const {
+		return frequency_hz.load(std::memory_order_relaxed);
+	}
 
   private:
 	telemetry::MPU6050 *accel_gyro = nullptr;
@@ -33,6 +36,7 @@ class Madgwick {
 
 	Quat orient{1.0, 0.0, 0.0, 0.0};
 	mutable std::mutex data_mutex;
+	std::atomic<double> frequency_hz{0.0};
 
 	std::jthread worker;
 	ExceptionChannel &exception_channel;
