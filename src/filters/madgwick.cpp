@@ -79,15 +79,58 @@ double Madgwick::get_adaptive_beta_accel(const Vec3 &a) {
 	return adaptive_beta;
 }
 
+void Madgwick::initialize_orientation() {
+	if (!accel_gyro || !magnetometer)
+		return;
+
+	accel_gyro->wait_for_data();
+
+	Vec3 accel = accel_gyro->get_accel();
+	Vec3 mag = magnetometer->get_flux();
+
+	accel = Vec3(accel.x(), -accel.y(), -accel.z());
+	mag = Vec3(mag.y(), mag.x(), mag.z());
+
+	if (accel.norm() < 1e-6 || mag.norm() < 1e-6)
+		return;
+
+	accel.normalize();
+	mag.normalize();
+
+	Vec3 up = accel;
+
+	Vec3 north = mag - up * mag.dot(up);
+	if (north.norm() < 1e-6)
+		return;
+
+	north.normalize();
+
+	Vec3 west = up.cross(north);
+	west.normalize();
+
+	Eigen::Matrix3d R;
+	R.col(0) = north;
+	R.col(1) = west;
+	R.col(2) = up;
+
+	Quat q(R.transpose()); 
+
+	{
+		std::lock_guard lock(data_mutex);
+		orient = q.normalized();
+	}
+}
+
 void Madgwick::loop(std::stop_token st) {
 	using clock = std::chrono::steady_clock;
-	std::uint64_t sample_count = 0;
-	auto window_start = clock::now();
-
-	auto startup_time = steady_clock::now();
 
 	try {
 		std::this_thread::sleep_for(std::chrono::seconds(1));
+
+		initialize_orientation();
+
+		std::uint64_t sample_count = 0;
+		auto window_start = clock::now();
 
 		while (!st.stop_requested()) {
 			static auto last_start = steady_clock::now();
@@ -115,14 +158,8 @@ void Madgwick::loop(std::stop_token st) {
 			accel = Vec3(accel.x(), -accel.y(), -accel.z());
 			gyro = Vec3(gyro.x(), -gyro.y(), -gyro.z());
 
-			double elapsed = duration<double>(now - startup_time).count();
-
 			double adaptive_beta_accel = get_adaptive_beta_accel(accel);
 			double adaptive_beta_mag = beta_mag;
-
-			if (elapsed < 5.0) {
-				adaptive_beta_mag = beta_mag * 10.0;
-			}
 
 			if (accel.norm() > 1e-6)
 				accel.normalize();
@@ -145,9 +182,7 @@ void Madgwick::loop(std::stop_token st) {
 
 			Eigen::Vector4d orient_dot_total = orient_dot_estimated.coeffs() - (adaptive_beta_accel * grad_a_xyzw);
 
-			// cout << "1\n";
 			if (magnetometer->data_ready) {
-				// cout << "2\n";
 				Vec3 mag = magnetometer->get_flux(); // m
 				mag = Vec3(mag.y(), mag.x(), mag.z());
 

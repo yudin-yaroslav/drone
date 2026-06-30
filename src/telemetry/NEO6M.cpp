@@ -79,7 +79,7 @@ NEO6M::NEO6M(bool enabled, ExceptionChannel &exception_channel) : mock_data(!ena
 		return;
 	}
 
-	f_dev = open("/dev/ttyAMA0", O_RDONLY | O_NOCTTY);
+	f_dev = open("/dev/ttyAMA0", O_RDONLY | O_NOCTTY | O_NONBLOCK);
 	if (f_dev < 0) {
 		throw std::runtime_error(format_log("Cannot open UART port", LogLevel::Error, log_name));
 	}

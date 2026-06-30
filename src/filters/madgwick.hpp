@@ -22,6 +22,7 @@ class Madgwick {
 	telemetry::MPU6050 *accel_gyro = nullptr;
 	telemetry::AK09911C *magnetometer = nullptr;
 
+	void initialize_orientation();
 	void loop(std::stop_token st);
 
 	Eigen::Matrix<double, 3, 1> calc_func_accel(const Quat &q, const Vec3 &a);
