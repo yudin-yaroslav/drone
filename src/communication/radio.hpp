@@ -57,7 +57,7 @@ struct [[gnu::packed]] TextFragment {
 };
 
 class RadioClient {
-  public:
+public:
 	static constexpr std::string_view log_name = "RF24";
 
 	RadioClient(uint16_t ce_pin, uint16_t csn_pin, bool enabled, ExceptionChannel &exception_channel);
@@ -65,33 +65,38 @@ class RadioClient {
 
 	void attach_pid_controller(motors::ESCController *new_pid_controller) { pid_controller = new_pid_controller; }
 
-	void queue(const void *data, size_t len, PacketType packet_type);
-	void queue(std::string_view message);
-	template <typename T> void queue(const T &data, PacketType type) { queue(&data, sizeof(T), type); }
+	void transmit(const void *data, size_t len, PacketType packet_type);
+	void transmit(std::string_view message);
+	template <typename T> void transmit(const T &data, PacketType type) { transmit(&data, sizeof(T), type); }
+private:
+	bool init();
+	bool send_packet(const Packet &packet);
+	void handle_reply(const Packet &reply);
 
-	void poll();
+	static uint32_t current_timestamp_ms();
 
-  private:
+	template <typename T>
+	T read_payload(const Packet &packet) {
+		T value{};
+		std::memcpy(&value, packet.payload.data(), sizeof(T));
+		return value;
+	}
+
 	std::unique_ptr<RF24> radio;
 	motors::ESCController *pid_controller = nullptr;
 
 	const uint8_t rpi_addr[5] = {'R', 'P', 'I', '0', '1'};
 	const uint8_t arduino_addr[5] = {'A', 'R', 'D', '0', '1'};
+
 	uint16_t ce_pin{};
 	uint16_t csn_pin{};
 	bool enabled{true};
 
-	bool init();
-	void handle_reply(const Packet &reply);
+	std::atomic<uint16_t> next_message_id{0};
 
-	template <typename T> T read_payload(const Packet &packet) {
-		T value;
-		std::memcpy(&value, packet.payload.data(), sizeof(T));
-		return value;
-	}
+	std::mutex radio_mutex;
+	mutable std::mutex log_mutex;
 
-	std::queue<Packet> tx_queue;
-	bool is_transmitting = false;
 	ExceptionChannel &exception_channel;
 };
 
@@ -126,11 +131,13 @@ class RadioStreamBuf : public std::streambuf {
 	}
 
   private:
+
 	void flush_line() {
-		if (m_radio) {
-			m_radio->queue(strip_ansi(m_buffer));
-		}
+		std::string message = strip_ansi(m_buffer);
 		m_buffer.clear();
+		if (m_radio) {
+			m_radio->transmit(message);
+		}
 	}
 
 	static std::string strip_ansi(std::string_view input) {

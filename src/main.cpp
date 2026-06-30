@@ -91,7 +91,7 @@ int main() {
 					local_state = state;
 				}
 
-				radio.queue(local_state.orientation, PacketType::orientation);
+				radio.transmit(local_state.orientation, PacketType::orientation);
 			}
 
 			if (now >= next_telemetry) {
@@ -118,23 +118,19 @@ int main() {
 					local_state = state;
 				}
 
-				radio.queue(local_state.altitude_barometer, PacketType::altitude_barometer);
-				radio.queue(local_state.angular_velocity_gyro, PacketType::angular_velocity_gyro);
-				radio.queue(local_state.acceleration_accel, PacketType::acceleration_accel);
-				radio.queue(local_state.flux, PacketType::flux);
-				radio.queue(local_state.temperature, PacketType::temperature);
-				radio.queue(local_state.pressure, PacketType::pressure);
+				radio.transmit(local_state.altitude_barometer, PacketType::altitude_barometer);
+				radio.transmit(local_state.angular_velocity_gyro, PacketType::angular_velocity_gyro);
+				radio.transmit(local_state.acceleration_accel, PacketType::acceleration_accel);
+				radio.transmit(local_state.flux, PacketType::flux);
+				// radio.transmit(local_state.temperature, PacketType::temperature);
+				// radio.transmit(local_state.pressure, PacketType::pressure);
 
-				radio.queue(local_state.motor_throttles, PacketType::motor_throttles);
-				radio.queue(local_state.base_throttle, PacketType::base_throttle);
-				radio.queue(local_state.correction, PacketType::correction);
-				radio.queue(local_state.PID_coeffs, PacketType::PID_coeffs);
-				radio.queue(local_state.PID_gains, PacketType::PID_gains);
-
-				radio.poll();
+				radio.transmit(local_state.motor_throttles, PacketType::motor_throttles);
+				radio.transmit(local_state.base_throttle, PacketType::base_throttle);
+				radio.transmit(local_state.correction, PacketType::correction);
+				radio.transmit(local_state.PID_coeffs, PacketType::PID_coeffs);
+				radio.transmit(local_state.PID_gains, PacketType::PID_gains);
 			}
-
-			radio.poll();
 
 			std::this_thread::sleep_for(milliseconds(1));
 		}
