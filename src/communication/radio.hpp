@@ -42,6 +42,7 @@ enum PacketType : uint8_t {
 	esc_arm = 150,
 	esc_calibrate = 151,
 	esc_power_off = 152,
+	set_pid_halted = 153,
 	abort_flight = 200,
 	text_fragment = 100,
 	confirm_operation = 101,
@@ -109,7 +110,17 @@ private:
 
 class RadioStreamBuf : public std::streambuf {
   public:
-	RadioStreamBuf(std::streambuf *console_buf, RadioClient *radio) : m_console_buf(console_buf), m_radio(radio) {}
+	RadioStreamBuf(std::streambuf *console_buf, RadioClient *radio, bool enable_file_logging = true, const std::string &file_prefix = "radio_log_")
+        : m_console_buf(console_buf), m_radio(radio) {
+        if (enable_file_logging) {
+            std::string log_filepath = generate_timestamped_filename(file_prefix);
+            m_file.open(log_filepath, std::ios::out);
+        }
+    }
+
+	~RadioStreamBuf() override {
+        sync();
+    }
 
   protected:
 	int overflow(int ch) override {
@@ -128,11 +139,17 @@ class RadioStreamBuf : public std::streambuf {
 	}
 
 	int sync() override {
-		m_console_buf->pubsync();
+		if (m_console_buf) {
+            m_console_buf->pubsync();
+        }
 
-		if (!m_buffer.empty()) {
-			flush_line();
-		}
+        if (!m_buffer.empty()) {
+            flush_line();
+        }
+
+        if (m_file.is_open()) {
+            m_file.flush();
+        }
 
 		return 0;
 	}
@@ -141,10 +158,15 @@ class RadioStreamBuf : public std::streambuf {
 
 	void flush_line() {
 		std::string message = strip_ansi(m_buffer);
-		m_buffer.clear();
-		if (m_radio) {
-			m_radio->transmit(message);
-		}
+        m_buffer.clear();
+
+        if (m_radio) {
+            m_radio->transmit(message);
+        }
+
+        if (m_file.is_open()) {
+            m_file << message << '\n';
+        }
 	}
 
 	static std::string strip_ansi(std::string_view input) {
@@ -173,9 +195,24 @@ class RadioStreamBuf : public std::streambuf {
 		return out;
 	}
 
+	static std::string generate_timestamped_filename(const std::string &prefix) {
+        auto now = std::chrono::system_clock::now();
+        std::time_t now_time = std::chrono::system_clock::to_time_t(now);
+        
+        std::tm bt{};
+        localtime_r(&now_time, &bt);
+
+        std::ostringstream oss;
+        oss << prefix
+            << std::put_time(&bt, "%Y-%m-%d_%H-%M-%S")
+            << ".log";
+        return oss.str();
+    }
+
 	std::streambuf *m_console_buf;
-	RadioClient *m_radio;
-	std::string m_buffer;
+    RadioClient *m_radio;
+    std::string m_buffer;
+    std::ofstream m_file;
 };
 
 } // namespace communication

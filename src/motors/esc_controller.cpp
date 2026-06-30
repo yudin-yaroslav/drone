@@ -52,14 +52,6 @@ std::array<double, 6> ESCController::get_PID_gains() {
 void ESCController::apply_correction() {
 	std::lock_guard lock(data_mutex);
 
-	const double roll = correction.x();
-	const double pitch = correction.y();
-
-	motor_throttles[0] = base_throttle + roll; // front
-	motor_throttles[1] = base_throttle + pitch;	// left
-	motor_throttles[2] = base_throttle - roll; // rear
-	motor_throttles[3] = base_throttle - pitch;	// right
-
 	esc_manager->set_throttle(0, motor_throttles[0]);
 	esc_manager->set_throttle(1, motor_throttles[1]);
 	esc_manager->set_throttle(2, motor_throttles[2]);
@@ -104,7 +96,25 @@ void ESCController::loop(std::stop_token st) {
 			}
 			prev_error = error;
 
-			apply_correction();
+			{
+				std::lock_guard lock(data_mutex);
+    			
+				const double roll = correction.x();
+				const double pitch = correction.y();
+    			
+				motor_throttles[0] = base_throttle + roll; // front
+				motor_throttles[1] = base_throttle + pitch;	// left
+				motor_throttles[2] = base_throttle - roll; // rear
+				motor_throttles[3] = base_throttle - pitch;	// right
+			}
+
+			if (halted.load(std::memory_order_relaxed)) {
+				for (int i = 0; i < 4; ++i)
+					esc_manager->set_throttle(i, 0.0);
+			} else {
+				apply_correction();
+			}
+
 
 			std::this_thread::sleep_for(std::chrono::milliseconds(5));
 		}

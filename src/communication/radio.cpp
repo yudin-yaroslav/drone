@@ -307,6 +307,20 @@ void RadioClient::handle_reply(const Packet &reply) {
 		break;
 	}
 
+	case PacketType::set_pid_halted: {
+		bool halted = read_payload<bool>(reply);
+		pid_controller->set_halted(halted);
+		cout << format_log(
+			halted
+			? "PID controller halted"
+			: "PID controller not halted",
+		LogLevel::Info,
+		log_name
+		) << endl;
+
+		break;
+	}
+
 	default:
 		cout << format_log(
 			"Unknown reply packet type: " + std::to_string(reply.header.type),

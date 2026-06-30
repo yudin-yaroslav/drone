@@ -28,6 +28,14 @@ class ESCController {
 	std::array<double, 4> get_motor_throttles();
 	void apply_correction();
 
+	void set_halted(bool value) {
+		halted.store(value, std::memory_order_relaxed);
+	}
+	
+	bool is_halted() const {
+		return halted.load(std::memory_order_relaxed);
+	}
+
   private:
 	void loop(std::stop_token st);
 
@@ -44,6 +52,7 @@ class ESCController {
 	double base_throttle{0.0};
 	std::array<double, 4> motor_throttles;
 	Vec2 P_gain{Vec2::Zero()}, I_gain{Vec2::Zero()}, D_gain{Vec2::Zero()};
+	std::atomic<bool> halted{true};
 	mutable std::mutex data_mutex;
 
 	std::jthread worker;
