@@ -132,6 +132,8 @@ int main() {
 				radio.transmit(local_state.target_tilt, PacketType::target_tilt);
 				radio.transmit(local_state.PID_coeffs, PacketType::PID_coeffs);
 				// radio.transmit(local_state.PID_gains, PacketType::PID_gains);
+
+				csv_telemetry_logger.log(local_state);
 			}
 
 			std::this_thread::sleep_for(milliseconds(1));
