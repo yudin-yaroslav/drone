@@ -71,7 +71,6 @@ void AK09911C::loop(std::stop_token st) {
 					flux = earth_field + Vec3(flux_noise(rng), flux_noise(rng), flux_noise(rng));
 					data_ready = true;
 				}
-				cv.notify_one();
 
 				std::this_thread::sleep_for(10ms);
 			}
@@ -118,7 +117,6 @@ void AK09911C::loop(std::stop_token st) {
 					flux = calc_flux(raw_flux->cast<double>());
 					data_ready = true;
 				}
-				cv.notify_one();
 
 				++sample_count;
 				auto now = clock::now();
@@ -220,11 +218,8 @@ Vec3 AK09911C::calc_flux(Vec3 raw_flux) const {
 }
 
 Eigen::Vector3d AK09911C::get_flux() const {
-	if (!available) {
-		cout << format_log("Magnetometer data is not ready yet", LogLevel::Warning, log_name) << endl;
-	}
-
 	std::lock_guard<std::mutex> lock(data_mutex);
+	data_ready = false;
 	return flux;
 }
 
@@ -308,12 +303,6 @@ void AK09911C::calibrate_flux(bool load_from_file, bool save_to_file) {
 	} else if (answer == 'n' || answer == 'N') {
 		cout << "Discarding new calibration data" << endl;
 	}
-}
-
-void AK09911C::wait_for_data() {
-	std::unique_lock<std::mutex> lock(data_mutex);
-	cv.wait(lock, [&] { return data_ready; });
-	data_ready = false;
 }
 
 } // namespace telemetry

@@ -56,11 +56,12 @@ int main() {
 	ESCController esc_pid{&madgwick, &esc_manager, exception_channel};
 	radio.attach_pid_controller(&esc_pid);
 	radio.attach_esc_manager(&esc_manager);
+	
+	// accel_gyro.calibrate_gyro();
 
 	// if (RPI_HARDWARE) {
 	// 	if (!SENSORS_CALIBRATED) {
 	// 		accel_gyro.calibrate_accel(true, false);
-	// 		accel_gyro.calibrate_gyro();
 	// 		magnetometer.calibrate_flux(true, false);
 	// 	}
 	//

@@ -145,7 +145,9 @@ void Madgwick::loop(std::stop_token st) {
 
 			Eigen::Vector4d orient_dot_total = orient_dot_estimated.coeffs() - (adaptive_beta_accel * grad_a_xyzw);
 
+			// cout << "1\n";
 			if (magnetometer->data_ready) {
+				// cout << "2\n";
 				Vec3 mag = magnetometer->get_flux(); // m
 				mag = Vec3(mag.y(), mag.x(), mag.z());
 
@@ -182,7 +184,7 @@ void Madgwick::loop(std::stop_token st) {
 			++sample_count;
 			auto freq_now = clock::now();
 			auto freq_elapsed = std::chrono::duration<double>(freq_now - window_start).count();
-			if (elapsed >= 1.0) {
+			if (freq_elapsed >= 1.0) {
 				frequency_hz.store(sample_count / freq_elapsed, std::memory_order_relaxed);
 				sample_count = 0;
 				window_start = freq_now;

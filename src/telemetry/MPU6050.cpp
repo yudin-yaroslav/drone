@@ -266,20 +266,14 @@ Vec3 MPU6050::calc_gyro(Vec3 raw_gyro) const {
 }
 
 Vec3 MPU6050::get_accel() const {
-	if (!data_ready) {
-		cout << format_log("Accelerometer data is not ready yet", LogLevel::Warning, log_name) << endl;
-	}
-
 	std::lock_guard<std::mutex> lock(data_mutex);
+	data_ready = false;
 	return accel;
 }
 
 Vec3 MPU6050::get_gyro() const {
-	if (!data_ready) {
-		cout << format_log("Gyroscope data is not ready yet", LogLevel::Warning, log_name) << endl;
-	}
-
 	std::lock_guard<std::mutex> lock(data_mutex);
+	data_ready = false;
 	return gyro;
 }
 
@@ -450,7 +444,6 @@ void MPU6050::calibrate_gyro() {
 void MPU6050::wait_for_data() {
 	std::unique_lock<std::mutex> lock(data_mutex);
 	cv.wait(lock, [&] { return data_ready; });
-	data_ready = false;
 }
 
 } // namespace telemetry

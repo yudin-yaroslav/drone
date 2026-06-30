@@ -115,10 +115,10 @@ void ESCController::loop(std::stop_token st) {
 				const double kx = 2.0 * com_offset.x() / arm_length;
 				const double ky = 2.0 * com_offset.y() / arm_length;
 
-				motor_throttles[0] = base_throttle * (1.0 + kx) + roll;	 // Front [t, 0]
-				motor_throttles[1] = base_throttle * (1.0 + ky) + pitch; // Left  [0, t]
-				motor_throttles[2] = base_throttle * (1.0 - kx) - roll;	 // Rear  [-t, 0]
-				motor_throttles[3] = base_throttle * (1.0 - ky) - pitch; // Right [0, -t]
+				motor_throttles[0] = base_throttle * (1.0 + kx) - pitch;	 // Front [t, 0]
+				motor_throttles[1] = base_throttle * (1.0 + ky) + roll; // Left  [0, t]
+				motor_throttles[2] = base_throttle * (1.0 - kx) + pitch;	 // Rear  [-t, 0]
+				motor_throttles[3] = base_throttle * (1.0 - ky) - roll; // Right [0, -t]
 
 				double max_throttle = *std::max_element(motor_throttles.begin(), motor_throttles.end());
 				double min_throttle = *std::min_element(motor_throttles.begin(), motor_throttles.end());
@@ -146,7 +146,7 @@ void ESCController::loop(std::stop_token st) {
 				apply_correction();
 			}
 
-			std::this_thread::sleep_for(std::chrono::milliseconds(5));
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
 		}
 	} catch (...) {
 		exception_channel.push(std::current_exception());

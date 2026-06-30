@@ -89,7 +89,7 @@ class MPU6050 {
 	void calibrate_gyro();
 
 	std::condition_variable cv;
-	bool data_ready{false};
+	mutable bool data_ready{false};
 	void wait_for_data();
 
   private:

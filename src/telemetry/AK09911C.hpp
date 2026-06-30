@@ -53,9 +53,7 @@ class AK09911C {
 
 	void calibrate_flux(bool load_from_file, bool save_to_file);
 
-	std::condition_variable cv;
-	bool data_ready{false};
-	void wait_for_data();
+	mutable bool data_ready{false};
 
   private:
 	std::optional<Eigen::Vector3i> read_raw_flux();
