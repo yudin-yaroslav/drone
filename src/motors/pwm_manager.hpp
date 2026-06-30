@@ -1,7 +1,10 @@
+// TODO: revoke operation (add logic to arm and calibration, then add user interface)
+
 #pragma once
 
 #include "utils.hpp"
 #include <PiPCA9685/PCA9685.h>
+#include <condition_variable>
 
 namespace motors {
 
@@ -75,11 +78,58 @@ class ESCManager {
 		set_throttle_all(0.0);
 	}
 
-  private:
 	void disable_channel(int channel) { pwm->set_pwm_off(channel); }
 
+	void confirm_operation() {
+		{
+			std::lock_guard<std::mutex> lock(confirm_mutex);
+			confirmed = true;
+		}
+		confirm_cv.notify_all();
+	}
+
+	void revoke_operation() {
+		std::lock_guard<std::mutex> lock(confirm_mutex);
+		confirmed = false;
+	}
+
+	void wait_for_confirmation() {
+		std::unique_lock<std::mutex> lock(confirm_mutex);
+		confirm_cv.wait(lock, [this] { return confirmed; });
+		confirmed = false;
+	}
+
+	void calibrate_async(int channel) {
+		std::thread([this, channel] {
+			calibrate(channel);
+		}).detach();
+	}
+	
+	void arm_async(int channel) {
+		std::thread([this, channel] {
+			arm(channel);
+		}).detach();
+	}
+
+	void calibrate_all_async() {
+		std::thread([this] {
+			calibrate_all();
+		}).detach();
+	}
+	
+	void arm_all_async() {
+		std::thread([this] {
+			arm_all();
+		}).detach();
+	}
+
+  private:
 	PWMManager *pwm;
 	std::vector<int> channels;
+
+	std::mutex confirm_mutex;
+	std::condition_variable confirm_cv;
+	bool confirmed = false;
 };
 
 } // namespace motors

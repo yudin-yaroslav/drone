@@ -54,16 +54,15 @@ void ESCManager::calibrate(int channel) {
 	set_throttle(channel, 1.0);
 
 	cout << format_log("Disconnect ESC power. Press Enter once the ESC is disconnected...", LogLevel::Info, log_name) << endl;
-	std::getline(std::cin, input);
+	wait_for_confirmation();
 
 	cout << format_log(
 		"Connect ESC power NOW while throttle is MAX.\n"
-		"Wait until the ESCs finish their calibration tones,\n"
-		"then press Enter.",
+		"Wait until the ESCs finish their calibration tones, then press Enter.",
 		LogLevel::Info,
 		log_name
 	) << endl;
-	std::getline(std::cin, input);
+	wait_for_confirmation();
 
 	set_throttle(channel, 0.0);
 	
@@ -72,7 +71,7 @@ void ESCManager::calibrate(int channel) {
 		LogLevel::Info,
 		log_name
 	) << endl;
-	std::getline(std::cin, input);
+	wait_for_confirmation();
 
 	cout << format_log("Calibration complete.", LogLevel::Info, log_name) << endl;
 }
@@ -97,16 +96,15 @@ void ESCManager::calibrate_all() {
 	set_throttle_all(1.0);
 
 	cout << format_log("Disconnect ESC power. Press Enter once the ESC is disconnected...", LogLevel::Info, log_name) << endl;
-	std::getline(std::cin, input);
+	wait_for_confirmation();
 
 	cout << format_log(
 		"Connect ESC power NOW while throttle is MAX.\n"
-		"Wait until the ESCs finish their calibration tones,\n"
-		"then press Enter.",
+		"Wait until the ESCs finish their calibration tones, then press Enter.",
 		LogLevel::Info,
 		log_name
 	) << endl;
-	std::getline(std::cin, input);
+	wait_for_confirmation();
 
 	set_throttle_all(0.0);
 
@@ -115,7 +113,7 @@ void ESCManager::calibrate_all() {
 		LogLevel::Info,
 		log_name
 	) << endl;
-	std::getline(std::cin, input);
+	wait_for_confirmation();
 
 	cout << format_log("Calibration complete.", LogLevel::Info, log_name) << endl;
 }

@@ -2,7 +2,7 @@
 
 #include "pch.hpp"
 
-using std::cin, std::cout, std::endl;
+using std::cin, std::cout, std::endl, std::cerr;
 
 using Mat3 = Eigen::Matrix3d;
 using Quat = Eigen::Quaterniond;

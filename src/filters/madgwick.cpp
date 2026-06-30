@@ -8,8 +8,6 @@
 //   AK09911C +X and MPU6050 +Y are collinear.
 //   AK09911C +Y and MPU6050 +X are collinear.
 
-// TODO: initialize with high sensitivity to accel and magnetometer
-
 #include "madgwick.hpp"
 
 using namespace std::chrono;

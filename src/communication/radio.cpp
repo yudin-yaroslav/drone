@@ -1,4 +1,11 @@
 // BUG: NOT THREAD SAFE!!!
+/*
+Thread 8 (Thread 0x7fff916df180 (LWP 62460) "flight_computer"):
+
+#0 ioctl () at ../sysdeps/unix/sysv/linux/aarch64/ioctl.S:26
+#1 0x00007fff94cdf0f0 in SPI::transfernb(char*, char*, unsigned int) () from /usr/local/lib/librf24.so.1
+#2 0x00007fff94cd81a8 in RF24::write(void const*, unsigned char, bool) () from /usr/local/lib/librf24.so.1
+*/
 
 #include "radio.hpp"
 #include "utils.hpp"
@@ -56,12 +63,12 @@ bool RadioClient::init() {
 
 void RadioClient::transmit(const void *data, size_t len, PacketType packet_type) {
 	if (data == nullptr || len == 0) {
-		cout << format_log("Attempted to transmit empty/invalid packet data", LogLevel::Warning, log_name) << endl;
+		cerr << format_log("Attempted to transmit empty/invalid packet data", LogLevel::Warning, log_name) << endl;
 		return;
 	}
 
 	if (len > sizeof(Packet::payload)) {
-		cout << format_log("Packet payload exceeds 32-byte RF24 packet size", LogLevel::Warning, log_name) << endl;
+		cerr << format_log("Packet payload exceeds 32-byte RF24 packet size", LogLevel::Warning, log_name) << endl;
 		return;
 	}
 
@@ -78,7 +85,7 @@ void RadioClient::transmit(const void *data, size_t len, PacketType packet_type)
 
 void RadioClient::transmit(std::string_view message) {
 	if (message.empty()) {
-		cout << format_log("Attempted to transmit empty string", LogLevel::Warning, log_name) << endl;
+		cerr << format_log("Attempted to transmit empty string", LogLevel::Warning, log_name) << endl;
 		return;
 	}
 
@@ -86,7 +93,7 @@ void RadioClient::transmit(std::string_view message) {
 	const size_t total_chunks = (message.size() + chunk_size - 1) / chunk_size;
 
 	if (total_chunks > std::numeric_limits<uint8_t>::max()) {
-		cout << format_log("Text message too large to fragment with uint8_t fragment counter", LogLevel::Warning, log_name) << endl;
+		cerr << format_log("Text message too large to fragment with uint8_t fragment counter", LogLevel::Warning, log_name) << endl;
 		return;
 	}
 
@@ -121,7 +128,7 @@ void RadioClient::transmit(std::string_view message) {
 	}
 
 	if (!all_sent)
-		cout << format_log("Text fragment transmission was incomplete", LogLevel::Warning, log_name) << endl;
+		cerr << format_log("Text fragment transmission was incomplete", LogLevel::Warning, log_name) << endl;
 }
 
 bool RadioClient::send_packet(const Packet &packet) {
@@ -164,29 +171,148 @@ bool RadioClient::send_packet(const Packet &packet) {
 }
 
 void RadioClient::handle_reply(const Packet &reply) {
-	if (pid_controller == nullptr) {
-		cout << format_log("Ignoring reply: no PID controller attached", LogLevel::Debug, log_name) << endl;
-		return;
-	}
-
 	switch (reply.header.type) {
 	case PacketType::set_base_throttle:
-		pid_controller->set_base_throttle(read_payload<float>(reply));
-		cout << format_log("Applied set_base_throttle reply", LogLevel::Debug, log_name) << endl;
-		break;
-
-	case PacketType::set_PID_coeffs:
-		pid_controller->set_PID_coeffs(read_payload<std::array<float, 3>>(reply));
-		cout << format_log("Applied set_PID_coeffs reply", LogLevel::Debug, log_name) << endl;
-		break;
-
 	case PacketType::set_target_tilt:
-		pid_controller->set_target_tilt(read_payload<Vec2>(reply));
-		cout << format_log("Applied set_target_tilt reply", LogLevel::Debug, log_name) << endl;
+	case PacketType::set_PID_coeffs:
+		if (pid_controller == nullptr) {
+			cerr << format_log("Ignoring reply: no PID controller attached", LogLevel::Debug, log_name) << endl;
+			return;
+		}
+		break;
+
+	case PacketType::esc_arm:
+	case PacketType::esc_calibrate:
+	case PacketType::esc_power_off:
+		if (esc_manager == nullptr) {
+			cerr << format_log("Ignoring reply: no PWM manager attached", LogLevel::Debug, log_name) << endl;
+			return;
+		}
 		break;
 
 	default:
-		cout << format_log("Unknown reply packet type: " + std::to_string(reply.header.type), LogLevel::Warning, log_name) << endl;
+		break;
+	}
+
+	switch (reply.header.type) {
+	case PacketType::set_base_throttle: {
+		float throttle = read_payload<float>(reply);
+		pid_controller->set_base_throttle(throttle);
+
+		cout << format_log(
+			"Set base throttle to " + std::to_string(throttle),
+			LogLevel::Info,
+			log_name
+		) << endl;
+		break;
+	}
+
+	case PacketType::set_target_tilt: {
+		Eigen::Vector2d tilt = read_payload<Eigen::Vector2f>(reply).cast<double>();
+		pid_controller->set_target_tilt(tilt);
+
+		cout << format_log(
+			"Set target tilt to (" + std::to_string(tilt.x()) + ", " +
+				std::to_string(tilt.y()) + ")",
+			LogLevel::Info,
+			log_name
+		) << endl;
+		break;
+	}
+
+	case PacketType::set_PID_coeffs: {
+		auto coeffs = read_payload<std::array<float, 3>>(reply);
+		pid_controller->set_PID_coeffs(coeffs);
+
+		cout << format_log(
+			"Set PID coefficients to P=" + std::to_string(coeffs[0]) +
+				", I=" + std::to_string(coeffs[1]) +
+				", D=" + std::to_string(coeffs[2]),
+			LogLevel::Info,
+			log_name
+		) << endl;
+		break;
+	}
+
+	case PacketType::abort_flight:
+		exception_channel.push(
+			std::make_exception_ptr(
+				std::runtime_error(format_log("Flight aborted by remote controller", LogLevel::Error, log_name))
+			)
+		);
+		break;
+
+	case PacketType::esc_arm: {
+		int motor = read_payload<int>(reply);
+
+		if (motor == 17)
+			esc_manager->arm_all_async();
+		else if (0 <= motor && motor <= 3)
+			esc_manager->arm_async(motor);
+
+		// cout << format_log(
+		// 	motor == 17
+		// 		? "Armed all ESCs"
+		// 		: "Armed ESC " + std::to_string(motor),
+		// 	LogLevel::Info,
+		// 	log_name
+		// ) << endl;
+		break;
+	}
+	case PacketType::esc_calibrate: {
+		int motor = read_payload<int>(reply);
+
+		if (motor == 17)
+			esc_manager->calibrate_all_async();
+		else if (0 <= motor && motor <= 3)
+			esc_manager->calibrate_async(motor);
+
+		// cout << format_log(
+		// 	motor == 17
+		// 		? "Calibrating all ESCs"
+		// 		: "Calibrating ESC " + std::to_string(motor),
+		// 	LogLevel::Info,
+		// 	log_name
+		// ) << endl;
+		break;
+	}
+	case PacketType::esc_power_off: {
+		int motor = read_payload<int>(reply);
+
+		if (motor == 17) {
+			for (int i = 0; i < 4; i++) {
+				esc_manager->disable_channel(i);
+			}
+		} else if (0 <= motor && motor <= 3)
+			esc_manager->disable_channel(motor);
+
+		cout << format_log(
+				motor == 17
+				? "Powered off all ESCs"
+				: "Powered off ESC " + std::to_string(motor),
+			LogLevel::Info,
+			log_name
+
+		) << endl;
+		break;
+	}
+
+	case PacketType::confirm_operation: {
+		bool confirm_bit = read_payload<bool>(reply);
+		if (confirm_bit) {
+			esc_manager->confirm_operation();
+		} else {
+			cout << format_log("Confirm signal arrived, but with broken bits", LogLevel::Warning, log_name);
+		}
+		break;
+	}
+
+	default:
+		cout << format_log(
+			"Unknown reply packet type: " + std::to_string(reply.header.type),
+			LogLevel::Warning,
+			log_name
+		) << endl;
 		break;
 	}
 }

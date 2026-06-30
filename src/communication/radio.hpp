@@ -6,6 +6,7 @@
 #pragma once
 
 #include "esc_controller.hpp"
+#include "pwm_manager.hpp"
 #include <condition_variable>
 
 class RF24;
@@ -32,14 +33,18 @@ enum PacketType : uint8_t {
 	pressure = 9,
 	motor_throttles = 10,
 	base_throttle = 11,
-	correction = 12,
+	target_tilt = 12,
 	PID_coeffs = 13,
 	PID_gains = 14,
-	set_target_tilt = 112,
 	set_base_throttle = 111,
+	set_target_tilt = 112,
 	set_PID_coeffs = 113,
+	esc_arm = 150,
+	esc_calibrate = 151,
+	esc_power_off = 152,
 	abort_flight = 200,
 	text_fragment = 100,
+	confirm_operation = 101,
 };
 
 struct Packet {
@@ -64,6 +69,7 @@ public:
 	~RadioClient();
 
 	void attach_pid_controller(motors::ESCController *new_pid_controller) { pid_controller = new_pid_controller; }
+	void attach_esc_manager(motors::ESCManager *new_esc_manager) { esc_manager = new_esc_manager; }
 
 	void transmit(const void *data, size_t len, PacketType packet_type);
 	void transmit(std::string_view message);
@@ -84,6 +90,7 @@ private:
 
 	std::unique_ptr<RF24> radio;
 	motors::ESCController *pid_controller = nullptr;
+	motors::ESCManager *esc_manager = nullptr;
 
 	const uint8_t rpi_addr[5] = {'R', 'P', 'I', '0', '1'};
 	const uint8_t arduino_addr[5] = {'A', 'R', 'D', '0', '1'};

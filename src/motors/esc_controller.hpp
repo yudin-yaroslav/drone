@@ -15,16 +15,17 @@ class ESCController {
 	}
 
 	void set_target_tilt(const Vec2 &new_tilt);
-	void set_base_throttle(double new_base_throttle);
-	void set_PID_coeffs(std::array<float, 3> new_PID_coeffs);
-
-	double get_base_throttle();
 	Vec2 get_target_tilt();
+
+	void set_base_throttle(double new_base_throttle);
+	double get_base_throttle();
+
+	void set_PID_coeffs(std::array<float, 3> new_PID_coeffs);
+	std::array<double, 3> get_PID_coeffs();
+
+	std::array<double, 6> get_PID_gains();
 	Vec2 get_correction();
 	std::array<double, 4> get_motor_throttles();
-	std::array<double, 3> get_PID_coeffs();
-	std::array<double, 6> get_PID_gains();
-
 	void apply_correction();
 
   private:

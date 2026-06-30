@@ -54,6 +54,7 @@ int main() {
 	// Control
 	ESCController esc_pid{&madgwick, &esc_manager, exception_channel};
 	radio.attach_pid_controller(&esc_pid);
+	radio.attach_esc_manager(&esc_manager);
 
 	// if (RPI_HARDWARE) {
 	// 	if (!SENSORS_CALIBRATED) {
@@ -106,14 +107,14 @@ int main() {
 					state.angular_velocity_gyro = accel_gyro.get_gyro().cast<float>();
 					state.acceleration_accel = accel_gyro.get_accel().cast<float>();
 					state.flux = magnetometer.get_flux().cast<float>();
-					state.temperature = static_cast<float>(barometer.get_temperature());
-					state.pressure = static_cast<float>(barometer.get_pressure());
+					// state.temperature = static_cast<float>(barometer.get_temperature());
+					// state.pressure = static_cast<float>(barometer.get_pressure());
 
 					state.motor_throttles = to_float_array(esc_pid.get_motor_throttles());
 					state.base_throttle = static_cast<float>(esc_pid.get_base_throttle());
-					state.correction = esc_pid.get_correction().cast<float>();
+					state.target_tilt = esc_pid.get_target_tilt().cast<float>();
 					state.PID_coeffs = to_float_array(esc_pid.get_PID_coeffs());
-					state.PID_gains = to_float_array(esc_pid.get_PID_gains());
+					// state.PID_gains = to_float_array(esc_pid.get_PID_gains());
 
 					local_state = state;
 				}
@@ -127,9 +128,9 @@ int main() {
 
 				radio.transmit(local_state.motor_throttles, PacketType::motor_throttles);
 				radio.transmit(local_state.base_throttle, PacketType::base_throttle);
-				radio.transmit(local_state.correction, PacketType::correction);
+				radio.transmit(local_state.target_tilt, PacketType::target_tilt);
 				radio.transmit(local_state.PID_coeffs, PacketType::PID_coeffs);
-				radio.transmit(local_state.PID_gains, PacketType::PID_gains);
+				// radio.transmit(local_state.PID_gains, PacketType::PID_gains);
 			}
 
 			std::this_thread::sleep_for(milliseconds(1));

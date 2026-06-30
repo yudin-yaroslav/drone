@@ -7,6 +7,11 @@ void ESCController::set_target_tilt(const Vec2 &new_tilt) {
 	target_tilt = new_tilt;
 }
 
+Vec2 ESCController::get_target_tilt() {
+	std::lock_guard lock(data_mutex);
+	return target_tilt;
+}
+
 void ESCController::set_base_throttle(double new_base_throttle) {
 	std::lock_guard lock(data_mutex);
 	base_throttle = new_base_throttle;
@@ -50,11 +55,10 @@ void ESCController::apply_correction() {
 	const double roll = correction.x();
 	const double pitch = correction.y();
 
-	// FIX: roll-pitch apply check sensor orientation
-	motor_throttles[0] = base_throttle - pitch; // front
-	motor_throttles[1] = base_throttle - roll;	// left
-	motor_throttles[2] = base_throttle + pitch; // rear
-	motor_throttles[3] = base_throttle + roll;	// right
+	motor_throttles[0] = base_throttle + roll; // front
+	motor_throttles[1] = base_throttle + pitch;	// left
+	motor_throttles[2] = base_throttle - roll; // rear
+	motor_throttles[3] = base_throttle - pitch;	// right
 
 	esc_manager->set_throttle(0, motor_throttles[0]);
 	esc_manager->set_throttle(1, motor_throttles[1]);
