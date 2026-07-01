@@ -132,7 +132,13 @@ void Madgwick::loop(std::stop_token st) {
 		std::uint64_t sample_count = 0;
 		auto window_start = clock::now();
 
+		if (!accel_gyro || !magnetometer) {
+			throw(std::runtime_error(format_log("No sensors attached", LogLevel::Warning, log_name)));
+		}
+
 		while (!st.stop_requested()) {
+			accel_gyro->wait_for_data();
+
 			static auto last_start = steady_clock::now();
 			auto now = steady_clock::now();
 			double dt = duration<double>(now - last_start).count();
@@ -144,13 +150,6 @@ void Madgwick::loop(std::stop_token st) {
 				continue;
 			}
 
-			if (!accel_gyro || !magnetometer) {
-				std::this_thread::sleep_for(std::chrono::milliseconds(100));
-				cout << format_log("No sensors attached", LogLevel::Warning, log_name) << endl;
-				continue;
-			}
-
-			accel_gyro->wait_for_data();
 
 			Vec3 accel = accel_gyro->get_accel(); // a
 			Vec3 gyro = accel_gyro->get_gyro();	  // w
@@ -170,11 +169,17 @@ void Madgwick::loop(std::stop_token st) {
 			Eigen::Matrix<double, 3, 4> Jacobian_a = calc_func_jacobian_accel(orient);
 			Eigen::Vector4d grad_a = Jacobian_a.transpose() * func_a;
 			Eigen::Vector4d grad_a_xyzw(grad_a(1), grad_a(2), grad_a(3), grad_a(0));
-
-			if (grad_a_xyzw.norm() > 1e-6)
-				grad_a_xyzw.normalize();
-			else
-				grad_a_xyzw.setZero();
+			double grad_a_norm = grad_a_xyzw.norm();
+			
+			if (grad_a_norm > 1e-6) {
+			    if (grad_a_norm < 0.05) {
+			        grad_a_xyzw = grad_a_xyzw * (1.0 / 0.05); 
+			    } else {
+			        grad_a_xyzw.normalize();
+			    }
+			} else {
+			    grad_a_xyzw.setZero();
+			}
 
 			Quat gyro_quat(0, gyro.x(), gyro.y(), gyro.z());
 			Quat orient_dot_estimated;

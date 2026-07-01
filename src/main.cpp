@@ -50,7 +50,7 @@ int main() {
 	ESCManager esc_manager{&pwm_manager, {0, 1, 2, 3}};
 
 	// Filters
-	Madgwick madgwick{0.1, 0.1, &accel_gyro, &magnetometer, exception_channel};
+	Madgwick madgwick{0.01, 0.0, &accel_gyro, &magnetometer, exception_channel};
 
 	// Control
 	ESCController esc_pid{&madgwick, &accel_gyro, &esc_manager, exception_channel};

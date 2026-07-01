@@ -5,6 +5,11 @@
 
 namespace motors {
 
+enum class ControlMode {
+    Cascaded,
+    SingleLoop
+};
+
 class ESCController {
   public:
 	static constexpr std::string_view log_name = "ESCController";
@@ -23,6 +28,7 @@ class ESCController {
 	void set_base_throttle(double new_base_throttle);
 	void set_tilt_PID_coeffs(const std::array<double, 3> &coeffs);
 	void set_rate_PID_coeffs(const std::array<double, 3> &coeffs);
+	void set_control_mode(ControlMode mode);
 
 	double get_base_throttle();
 	Vec2 get_desired_tilt();
@@ -30,6 +36,7 @@ class ESCController {
 	std::array<double, 3> get_tilt_PID_coeffs();
 	std::array<double, 3> get_rate_PID_coeffs();
 	std::array<double, 4> get_motor_throttles();
+    ControlMode get_control_mode() const;
 
 	void apply_correction();
 
@@ -54,17 +61,19 @@ class ESCController {
 	ESCManager *esc_manager = nullptr;
 	telemetry::MPU6050 *gyro = nullptr;
 
+	std::atomic<ControlMode> control_mode{ControlMode::SingleLoop};
+
 	// Outer loop: tilt controller
-	double tilt_K_p = 0.0;
+	double tilt_K_p = 0.5;
 	double tilt_K_i = 0.0;
 	double tilt_K_d = 0.0;
 
 	// Inner loop: rate controller
-	double rate_K_p = 0.05;
+	double rate_K_p = 0.0;
 	double rate_K_i = 0.0;
 	double rate_K_d = 0.0;
 
-	const Vec2 com_offset{0.0, 0.0};
+	const Vec2 com_offset{0.0, -0.8};
 	const double arm_length = 20.0;
 
 	Quat orient;
