@@ -89,7 +89,7 @@ void Madgwick::initialize_orientation() {
 	Vec3 mag = magnetometer->get_flux();
 
 	accel = Vec3(accel.x(), -accel.y(), -accel.z());
-	mag = Vec3(-mag.y(), -mag.x(), -mag.z());
+	mag = Vec3(mag.y(), mag.x(), -mag.z());
 
 	if (accel.norm() < 1e-6 || mag.norm() < 1e-6)
 		return;
@@ -182,30 +182,28 @@ void Madgwick::loop(std::stop_token st) {
 
 			Eigen::Vector4d orient_dot_total = orient_dot_estimated.coeffs() - (adaptive_beta_accel * grad_a_xyzw);
 
-			Vec3 h;
+			Vec3 earth_mag;
 			if (magnetometer->data_ready) {
 				Vec3 mag = magnetometer->get_flux(); // m
-				mag = Vec3(-mag.y(), -mag.x(), -mag.z());
-				// cout << "raw mag norm = " << mag.norm() << endl;
+				mag = Vec3(mag.y(), mag.x(), -mag.z());
 
 				if (mag.norm() > 1e-6)
 					mag.normalize();
 				else
 					mag.setZero();
 
-				// Vec3 h = orient * mag;
-				h = orient * mag;
+				Vec3 h = orient * mag;
 				double bx = std::sqrt(h.x() * h.x() + h.y() * h.y());
 				double bz = h.z();
 
-				Vec3 earth_mag(bx, 0, bz); // b
+				earth_mag = Vec3(bx, 0, bz); // b
 
 				Eigen::Matrix<double, 3, 1> func_m = calc_func_mag(orient, earth_mag, mag);
 				Eigen::Matrix<double, 3, 4> Jacobian_m = calc_func_jacobian_mag(orient, earth_mag);
 				Eigen::Vector4d grad_m = Jacobian_m.transpose() * func_m;
 				Eigen::Vector4d grad_m_xyzw(grad_m(1), grad_m(2), grad_m(3), grad_m(0));
 
-				// cout << "mag error = " << func_m << endl;
+				cout << "mag error = " << func_m << endl;
 				if (grad_m_xyzw.norm() > 1e-6)
 					grad_m_xyzw.normalize();
 				else
@@ -223,11 +221,10 @@ void Madgwick::loop(std::stop_token st) {
 			++sample_count;
 			auto freq_now = clock::now();
 			auto freq_elapsed = std::chrono::duration<double>(freq_now - window_start).count();
-			if (freq_elapsed >= 1.0) {
+			if (freq_elapsed >= 0.2) {
 				frequency_hz.store(sample_count / freq_elapsed, std::memory_order_relaxed);
 				sample_count = 0;
 				window_start = freq_now;
-				cout << h << endl;
 			}
 		}
 	} catch (...) {

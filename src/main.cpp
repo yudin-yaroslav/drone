@@ -50,7 +50,7 @@ int main() {
 	ESCManager esc_manager{&pwm_manager, {0, 1, 2, 3}};
 
 	// Filters
-	Madgwick madgwick{0.0, 0.0, &accel_gyro, &magnetometer, exception_channel};
+	Madgwick madgwick{0.1, 0.1, &accel_gyro, &magnetometer, exception_channel};
 
 	// Control
 	ESCController esc_pid{&madgwick, &esc_manager, exception_channel};
@@ -128,17 +128,17 @@ int main() {
 		}
 	});
 
-	std::jthread frequency_thread([&](std::stop_token st) {
-		using namespace std::chrono;
-
-		while (!st.stop_requested()) {
-			std::this_thread::sleep_for(milliseconds(1000));
-
-			cout << "Madgwick frequency: " << madgwick.get_frequency() << " Hz;  ";
-			cout << "Accel and Gyro frequency: " << accel_gyro.get_frequency() << " Hz;  ";
-			cout << "Magnetometer frequency: " << magnetometer.get_frequency() << " Hz\n";
-		}
-	});
+	// std::jthread frequency_thread([&](std::stop_token st) {
+	// 	using namespace std::chrono;
+	//
+	// 	while (!st.stop_requested()) {
+	// 		std::this_thread::sleep_for(milliseconds(1000));
+	//
+	// 		cout << "Madgwick frequency: " << madgwick.get_frequency() << " Hz;  ";
+	// 		cout << "Accel and Gyro frequency: " << accel_gyro.get_frequency() << " Hz;  ";
+	// 		cout << "Magnetometer frequency: " << magnetometer.get_frequency() << " Hz\n";
+	// 	}
+	// });
 
 	while (running) {
 		std::this_thread::sleep_for(std::chrono::milliseconds(10));
