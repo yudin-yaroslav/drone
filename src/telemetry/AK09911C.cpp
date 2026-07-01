@@ -4,6 +4,7 @@
 // https://www.allelcoelec.com/datasheets.b7/AK09911C.pdf?srsltid=AfmBOopB7wUiz_fYuzZHQEyx_0QNx4thF6Imxj84beRCzpXRru6FTRlx
 
 #include "AK09911C.hpp"
+#include "ellipsoid_fitter.hpp"
 
 namespace telemetry {
 
@@ -224,6 +225,7 @@ Eigen::Vector3d AK09911C::get_flux() const {
 }
 
 void AK09911C::calibrate_flux(bool load_from_file, bool save_to_file) {
+	static constexpr int number_of_points = 1000;
 	calibrated = false;
 	std::this_thread::sleep_for(std::chrono::milliseconds(1000));
 
@@ -248,12 +250,12 @@ void AK09911C::calibrate_flux(bool load_from_file, bool save_to_file) {
 
 		cout << format_log("Loaded " + std::to_string(points.size()) + " points from file", LogLevel::Info, log_name) << endl;
 	} else {
-		while (points.size() < 100) {
-			std::this_thread::sleep_for(std::chrono::milliseconds(50));
+		while (points.size() < number_of_points) {
+			std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
 			Vec3 point = get_flux();
 
-			cout << format_log("Saved point " + std::to_string(points.size() + 1) + "/100: " + std::to_string(point.x()) + ", " +
+			cout << format_log("Saved point " + std::to_string(points.size() + 1) + "/" + std::to_string(number_of_points) +": " + std::to_string(point.x()) + ", " +
 								   std::to_string(point.y()) + ", " + std::to_string(point.z()) +
 								   ", norm=" + std::to_string(point.norm()),
 							   LogLevel::Debug, log_name)
@@ -282,7 +284,7 @@ void AK09911C::calibrate_flux(bool load_from_file, bool save_to_file) {
 		cout << format_log("Saved " + std::to_string(points.size()) + " points to file", LogLevel::Info, log_name) << endl;
 	}
 
-	EllipsoidFitter fitter{};
+	EllipsoidFitter fitter{1.0};
 	fitter.fit(points);
 
 	Mat3 A = fitter.get_A();
@@ -290,6 +292,11 @@ void AK09911C::calibrate_flux(bool load_from_file, bool save_to_file) {
 
 	cout << A << endl;
 	cout << b << endl;
+
+	for (const auto& p : points) {
+		Vec3 c = A * (p - b);
+		std::cout << c.norm() << '\n';
+	}
 
 	cout << "Save config? [y/n]" << endl;
 	char answer;

@@ -46,6 +46,7 @@ add_executable(${PROJECT_NAME}
 	src/telemetry/AK09911C.cpp
 	src/telemetry/BMP180.cpp
 	src/telemetry/NEO6M.cpp
+	src/telemetry/ellipsoid_fitter.cpp
 	# src/telemetry/optical_flow.cpp
 
 	src/filters/madgwick.cpp
@@ -59,7 +60,6 @@ add_executable(${PROJECT_NAME}
 	src/motors/esc_controller.cpp
 	# src/motors/camera_controller.cpp
 
-	src/utils.cpp
     src/main.cpp
 )
 

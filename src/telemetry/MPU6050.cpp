@@ -4,6 +4,7 @@
 // https://cdn.sparkfun.com/datasheets/Sensors/Accelerometers/RM-MPU-6000A.pdf
 
 #include "MPU6050.hpp"
+#include "ellipsoid_fitter.hpp"
 
 namespace telemetry {
 
@@ -379,7 +380,7 @@ void MPU6050::calibrate_accel(bool load_from_file, bool save_to_file) {
 		cout << format_log(fmt::format("Saved {} points to file", points.size()), LogLevel::Info, log_name) << endl;
 	}
 
-	EllipsoidFitter fitter{};
+	EllipsoidFitter fitter{GRAVITY_ACCEL};
 	fitter.fit(points);
 
 	Mat3 A = fitter.get_A();

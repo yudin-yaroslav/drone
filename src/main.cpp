@@ -32,7 +32,7 @@ int main() {
 	std::mutex state_mutex;
 
 	// Communication
-	// UDPClient udp{"192.168.0.101", 5005, true};
+	UDPClient udp{"192.168.0.101", 5005, true};
 	RadioClient radio{22, 0, RPI_HARDWARE, exception_channel};
 	RadioStreamBuf radio_stream(std::cout.rdbuf(), &radio);
 	std::cout.rdbuf(&radio_stream);
@@ -50,7 +50,7 @@ int main() {
 	ESCManager esc_manager{&pwm_manager, {0, 1, 2, 3}};
 
 	// Filters
-	Madgwick madgwick{0.1, 0.2, &accel_gyro, &magnetometer, exception_channel};
+	Madgwick madgwick{0.0, 0.0, &accel_gyro, &magnetometer, exception_channel};
 
 	// Control
 	ESCController esc_pid{&madgwick, &esc_manager, exception_channel};
@@ -58,20 +58,7 @@ int main() {
 	radio.attach_esc_manager(&esc_manager);
 	
 	// accel_gyro.calibrate_gyro();
-
-	// if (RPI_HARDWARE) {
-	// 	if (!SENSORS_CALIBRATED) {
-	// 		accel_gyro.calibrate_accel(true, false);
-	// 		magnetometer.calibrate_flux(true, false);
-	// 	}
-	//
-	// 	if (!ESC_CALIBRATED) {
-	// 		esc_manager.calibrate_all();
-	// 	} else {
-	// 		esc_manager.arm_all();
-	// 	}
-	// }
-	std::this_thread::sleep_for(std::chrono::milliseconds(500));
+	// magnetometer.calibrate_flux(true, false);
 
 	std::jthread radio_thread([&](std::stop_token st) {
 		using namespace std::chrono;
