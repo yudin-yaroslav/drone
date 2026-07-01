@@ -9,9 +9,9 @@ class ESCController {
   public:
 	static constexpr std::string_view log_name = "ESCController";
 
-	static constexpr double quadratic_a = 320.45455;
-	static constexpr double quadratic_b = 90.65152;
-	static constexpr double quadratic_c = -2.03333;
+	static constexpr double quadratic_a = 0.772179638;
+	static constexpr double quadratic_b = 0.218437398;
+	static constexpr double quadratic_c = -0.00489959;
 
 	ESCController(filters::Madgwick *madgwick, telemetry::MPU6050 *gyro, ESCManager *esc_manager,
 				  ExceptionChannel &exception_channel)
@@ -55,14 +55,14 @@ class ESCController {
 	telemetry::MPU6050 *gyro = nullptr;
 
 	// Outer loop: tilt controller
-	double tilt_K_p = 1.25;
-	double tilt_K_i = 0.001;
-	double tilt_K_d = 0.07;
+	double tilt_K_p = 0.0;
+	double tilt_K_i = 0.0;
+	double tilt_K_d = 0.0;
 
 	// Inner loop: rate controller
-	double rate_K_p = 0.8;
-	double rate_K_i = 0.002;
-	double rate_K_d = 0.02;
+	double rate_K_p = 0.05;
+	double rate_K_i = 0.0;
+	double rate_K_d = 0.0;
 
 	const Vec2 com_offset{0.0, 0.0};
 	const double arm_length = 20.0;

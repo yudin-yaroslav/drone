@@ -117,7 +117,8 @@ void ESCController::loop(std::stop_token st) {
 				tilt_error.x() = wrap_angle(tilt_error.x());
 				tilt_error.y() = wrap_angle(tilt_error.y());
 
-				Vec2 local_desired_rate = update_tilt_pid(tilt_error, dt);
+				// Vec2 local_desired_rate = update_tilt_pid(tilt_error, dt);
+				Vec2 local_desired_rate = {0.0, 3.14159};
 				local_desired_rate.x() = std::clamp(local_desired_rate.x(), -max_desired_rate, max_desired_rate);
 				local_desired_rate.y() = std::clamp(local_desired_rate.y(), -max_desired_rate, max_desired_rate);
 
@@ -126,17 +127,17 @@ void ESCController::loop(std::stop_token st) {
 
 				Vec2 local_correction = update_rate_pid(rate_error, dt);
 
-				const double roll = correction.x();
-				const double pitch = correction.y();
+				const double roll = local_correction.x();
+				const double pitch = local_correction.y();
 
 				const double kx = 2.0 * com_offset.x() / arm_length;
 				const double ky = 2.0 * com_offset.y() / arm_length;
 
 				std::array<double, 4> desired_thrusts;
-				desired_thrusts[0] = base_throttle * (1.0 + kx) - pitch; // Front
-				desired_thrusts[1] = base_throttle * (1.0 + ky) + roll;	 // Left
-				desired_thrusts[2] = base_throttle * (1.0 - kx) + pitch; // Rear
-				desired_thrusts[3] = base_throttle * (1.0 - ky) - roll;	 // Right
+				desired_thrusts[0] = local_base_throttle * (1.0 + kx) - pitch;
+				desired_thrusts[1] = local_base_throttle * (1.0 + ky) + roll;
+				desired_thrusts[2] = local_base_throttle * (1.0 - kx) + pitch;
+				desired_thrusts[3] = local_base_throttle * (1.0 - ky) - roll;
 
 				double max_thrust = *std::max_element(desired_thrusts.begin(), desired_thrusts.end());
 				double min_thrust = *std::min_element(desired_thrusts.begin(), desired_thrusts.end());

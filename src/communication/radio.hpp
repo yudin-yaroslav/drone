@@ -37,7 +37,6 @@ enum PacketType : uint8_t {
 	desired_rate = 13,
 	outer_PID_coeffs = 14,
 	inner_PID_coeffs = 15,
-	PID_gains = 14,
 	set_base_throttle = 111,
 	set_desired_tilt = 112,
 	set_outer_PID_coeffs = 114,
