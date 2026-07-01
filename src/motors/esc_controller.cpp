@@ -155,8 +155,9 @@ void ESCController::loop(std::stop_token st) {
 					}
 
 					for (int i = 0; i < 4; ++i) {
-						double clamped_thrust = std::clamp(desired_thrusts[i], 0.0, 1.0);
-						motor_throttles[i] = std::clamp(thrust_to_throttle(clamped_thrust), 0.0, 1.0);
+						// double clamped_thrust = std::clamp(desired_thrusts[i], 0.0, 1.0);
+						double clamped_thrust = desired_thrusts[i];
+						motor_throttles[i] = std::clamp(clamped_thrust, 0.0, 1.0);
 					}
 				}
 

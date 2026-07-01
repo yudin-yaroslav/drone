@@ -203,7 +203,6 @@ void Madgwick::loop(std::stop_token st) {
 				Eigen::Vector4d grad_m = Jacobian_m.transpose() * func_m;
 				Eigen::Vector4d grad_m_xyzw(grad_m(1), grad_m(2), grad_m(3), grad_m(0));
 
-				cout << "mag error = " << func_m << endl;
 				if (grad_m_xyzw.norm() > 1e-6)
 					grad_m_xyzw.normalize();
 				else
