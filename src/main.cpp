@@ -34,8 +34,8 @@ int main() {
 	// Communication
 	UDPClient udp{"192.168.0.101", 5005, true};
 	RadioClient radio{22, 0, RPI_HARDWARE, exception_channel};
-	// RadioStreamBuf radio_stream(std::cout.rdbuf(), &radio);
-	// std::cout.rdbuf(&radio_stream);
+	RadioStreamBuf radio_stream(std::cout.rdbuf(), &radio);
+	std::cout.rdbuf(&radio_stream);
 
 	// Sensors
 	MPU6050 accel_gyro{RPI_HARDWARE, exception_channel};
@@ -91,7 +91,7 @@ int main() {
 					local_state = state;
 				}
 
-				radio.send(local_state.orientation, PacketType::orientation);
+				radio.queue(local_state.orientation, PacketType::orientation);
 			}
 
 			if (now >= next_telemetry) {
@@ -118,23 +118,23 @@ int main() {
 					local_state = state;
 				}
 
-				radio.send(local_state.altitude_barometer, PacketType::altitude_barometer);
-				radio.send(local_state.angular_velocity_gyro, PacketType::angular_velocity_gyro);
-				radio.send(local_state.acceleration_accel, PacketType::acceleration_accel);
-				radio.send(local_state.flux, PacketType::flux);
-				radio.send(local_state.temperature, PacketType::temperature);
-				radio.send(local_state.pressure, PacketType::pressure);
+				radio.queue(local_state.altitude_barometer, PacketType::altitude_barometer);
+				radio.queue(local_state.angular_velocity_gyro, PacketType::angular_velocity_gyro);
+				radio.queue(local_state.acceleration_accel, PacketType::acceleration_accel);
+				radio.queue(local_state.flux, PacketType::flux);
+				radio.queue(local_state.temperature, PacketType::temperature);
+				radio.queue(local_state.pressure, PacketType::pressure);
 
-				radio.send(local_state.motor_throttles, PacketType::motor_throttles);
-				radio.send(local_state.base_throttle, PacketType::base_throttle);
-				radio.send(local_state.correction, PacketType::correction);
-				radio.send(local_state.PID_coeffs, PacketType::PID_coeffs);
-				radio.send(local_state.PID_gains, PacketType::PID_gains);
+				radio.queue(local_state.motor_throttles, PacketType::motor_throttles);
+				radio.queue(local_state.base_throttle, PacketType::base_throttle);
+				radio.queue(local_state.correction, PacketType::correction);
+				radio.queue(local_state.PID_coeffs, PacketType::PID_coeffs);
+				radio.queue(local_state.PID_gains, PacketType::PID_gains);
 
-				radio.update();
+				radio.poll();
 			}
 
-			radio.update();
+			radio.poll();
 
 			std::this_thread::sleep_for(milliseconds(1));
 		}

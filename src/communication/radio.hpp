@@ -65,11 +65,11 @@ class RadioClient {
 
 	void attach_pid_controller(motors::ESCController *new_pid_controller) { pid_controller = new_pid_controller; }
 
-	void send(const void *data, size_t len, PacketType packet_type);
-	void send(std::string_view message);
-	template <typename T> void send(const T &data, PacketType type) { send(&data, sizeof(T), type); }
+	void queue(const void *data, size_t len, PacketType packet_type);
+	void queue(std::string_view message);
+	template <typename T> void queue(const T &data, PacketType type) { queue(&data, sizeof(T), type); }
 
-	void update();
+	void poll();
 
   private:
 	std::unique_ptr<RF24> radio;
@@ -128,7 +128,7 @@ class RadioStreamBuf : public std::streambuf {
   private:
 	void flush_line() {
 		if (m_radio) {
-			m_radio->send(strip_ansi(m_buffer));
+			m_radio->queue(strip_ansi(m_buffer));
 		}
 		m_buffer.clear();
 	}

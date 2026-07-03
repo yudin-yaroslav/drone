@@ -17,7 +17,6 @@ RadioClient::RadioClient(uint16_t ce_pin, uint16_t csn_pin, bool enabled, Except
 	}
 }
 
-
 RadioClient::~RadioClient() = default;
 
 bool RadioClient::init() {
@@ -47,9 +46,11 @@ bool RadioClient::init() {
 	return true;
 }
 
-void RadioClient::send(const void *data, size_t len, PacketType packet_type) {
-	if (data == nullptr || len == 0) return;
-	if (len > sizeof(Packet::payload)) return;
+void RadioClient::queue(const void *data, size_t len, PacketType packet_type) {
+	if (data == nullptr || len == 0)
+		return;
+	if (len > sizeof(Packet::payload))
+		return;
 
 	static const auto start = std::chrono::steady_clock::now();
 	auto duration = std::chrono::steady_clock::now() - start;
@@ -60,12 +61,12 @@ void RadioClient::send(const void *data, size_t len, PacketType packet_type) {
 	std::memcpy(packet.payload.data(), data, len);
 
 	if (tx_queue.size() > 20) {
-		tx_queue.pop(); 
+		tx_queue.pop();
 	}
 	tx_queue.push(packet);
 }
 
-void RadioClient::send(std::string_view message) {
+void RadioClient::queue(std::string_view message) {
 	static uint16_t next_message_id = 0;
 
 	constexpr size_t chunk_size = sizeof(TextFragment::data);
@@ -85,14 +86,14 @@ void RadioClient::send(std::string_view message) {
 
 		std::memcpy(frag.data, message.data() + offset, len);
 
-		send(&frag, sizeof(frag), PacketType::text_fragment);
+		queue(&frag, sizeof(frag), PacketType::text_fragment);
 	}
 }
 
-void RadioClient::update() {
-	if (!enabled) return;
+void RadioClient::poll() {
+	if (!enabled)
+		return;
 
-	// Throttled non-blocking re-initialization if the radio goes missing (prevents loop stalling)
 	if (!radio) {
 		static auto last_reconnect = std::chrono::steady_clock::now();
 		auto now = std::chrono::steady_clock::now();
@@ -104,7 +105,6 @@ void RadioClient::update() {
 		return;
 	}
 
-	// Poll hardware status flags instantly via SPI (Non-blocking)
 	bool tx_ok = false;
 	bool tx_fail = false;
 	bool rx_ready = false;
@@ -116,11 +116,10 @@ void RadioClient::update() {
 
 	if (tx_fail) {
 		is_transmitting = false;
-		radio->flush_tx(); // Evict jammed packets from the hardware FIFO immediately
+		radio->flush_tx();
 		cout << format_log("TX failed (Receiver offline or out of range)", LogLevel::Warning, log_name) << endl;
 	}
 
-	// Read incoming packets or ACK payloads
 	if (rx_ready || radio->available()) {
 		uint8_t pipe = 0;
 		while (radio->available(&pipe)) {
@@ -135,19 +134,18 @@ void RadioClient::update() {
 		}
 	}
 
-	// If hardware is free and data is ready, trigger the next non-blocking transfer
 	if (!is_transmitting && !tx_queue.empty()) {
 		Packet packet = tx_queue.front();
 		tx_queue.pop();
 
-		// startWrite loads the hardware FIFO and commands transmission without waiting for an ACK response
 		radio->startWrite(&packet, sizeof(packet), false);
 		is_transmitting = true;
 	}
 }
 
 void RadioClient::handle_reply(const Packet &reply) {
-	if (pid_controller == nullptr) return;
+	if (pid_controller == nullptr)
+		return;
 
 	switch (reply.header.type) {
 	case PacketType::set_base_throttle:
