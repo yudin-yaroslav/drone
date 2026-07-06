@@ -1,4 +1,5 @@
 #include "utils.hpp"
+#include <filesystem>
 
 namespace communication {
 
@@ -17,7 +18,7 @@ template <std::size_t N> using Arrf = std::array<float, N>;
 	X(float, pressure, 0.0)                                                                                                      \
 	X(Arrf<4>, motor_throttles, {0.0})                                                                                           \
 	X(float, base_throttle, 0.0)                                                                                                 \
-	X(Eigen::Vector2f, target_tilt, Eigen::Vector2f::Zero())                                                                      \
+	X(Eigen::Vector2f, target_tilt, Eigen::Vector2f::Zero())                                                                     \
 	X(Arrf<3>, PID_coeffs, {0.0})                                                                                                \
 	X(Arrf<6>, PID_gains, {0.0})
 
@@ -122,5 +123,50 @@ inline std::string serialize_to_json(const State &state) {
 	out += "}";
 	return out;
 }
+
+class CsvTelemetryLogger {
+  public:
+	using clock = std::chrono::steady_clock;
+
+	explicit CsvTelemetryLogger(const std::string &prefix) : out(generate_timestamped_filename(prefix)), t0(clock::now()) {
+		out << std::fixed << std::setprecision(8);
+
+		write_header();
+
+		worker = std::jthread(&CsvTelemetryLogger::loop, this);
+	}
+
+	void log(const State &state);
+
+  private:
+	struct Sample {
+		clock::time_point t;
+		State state;
+	};
+
+	void write_header();
+	void write_sample(const Sample &s);
+	void loop(std::stop_token st);
+
+	static std::string generate_timestamped_filename(const std::string &prefix) {
+		auto now = std::chrono::system_clock::now();
+		std::time_t now_time = std::chrono::system_clock::to_time_t(now);
+
+		std::tm bt{};
+		localtime_r(&now_time, &bt);
+
+		std::ostringstream oss;
+		oss << std::string(PROJECT_SOURCE_DIR) << "/logs/" << prefix << std::put_time(&bt, "%Y-%m-%d_%H-%M-%S") << ".csv";
+		return oss.str();
+	}
+
+	std::ofstream out;
+	std::jthread worker;
+
+	std::mutex mutex;
+	std::deque<Sample> queue;
+
+	clock::time_point t0;
+};
 
 } // namespace communication

@@ -36,6 +36,7 @@ int main() {
 	RadioClient radio{22, 0, RPI_HARDWARE, exception_channel};
 	RadioStreamBuf radio_stream(std::cout.rdbuf(), &radio);
 	std::cout.rdbuf(&radio_stream);
+	CsvTelemetryLogger csv_telemetry_logger{"telemetry_"};
 
 	// Sensors
 	MPU6050 accel_gyro{RPI_HARDWARE, exception_channel};

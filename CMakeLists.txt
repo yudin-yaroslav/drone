@@ -53,6 +53,7 @@ add_executable(${PROJECT_NAME}
 
 	src/communication/udp.cpp
 	src/communication/radio.cpp
+	src/communication/state.cpp
 
 	src/motors/pwm_manager.cpp
 	src/motors/esc_controller.cpp

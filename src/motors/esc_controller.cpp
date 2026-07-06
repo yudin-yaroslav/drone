@@ -98,14 +98,35 @@ void ESCController::loop(std::stop_token st) {
 
 			{
 				std::lock_guard lock(data_mutex);
-    			
+
 				const double roll = correction.x();
 				const double pitch = correction.y();
-    			
-				motor_throttles[0] = base_throttle + roll; // front
-				motor_throttles[1] = base_throttle + pitch;	// left
-				motor_throttles[2] = base_throttle - roll; // rear
-				motor_throttles[3] = base_throttle - pitch;	// right
+
+				const double kx = 2.0 * com_offset.x() / arm_length;
+				const double ky = 2.0 * com_offset.y() / arm_length;
+
+				motor_throttles[0] = base_throttle * (1.0 + kx) + roll;	 // Front [t, 0]
+				motor_throttles[1] = base_throttle * (1.0 + ky) + pitch; // Left  [0, t]
+				motor_throttles[2] = base_throttle * (1.0 - kx) - roll;	 // Rear  [-t, 0]
+				motor_throttles[3] = base_throttle * (1.0 - ky) - pitch; // Right [0, -t]
+
+				double max_throttle = *std::max_element(motor_throttles.begin(), motor_throttles.end());
+				double min_throttle = *std::min_element(motor_throttles.begin(), motor_throttles.end());
+
+				if (max_throttle > 1.0) {
+					double shift = max_throttle - 1.0;
+					for (auto &th : motor_throttles)
+						th -= shift;
+				}
+				if (min_throttle < 0.0) {
+					double shift = 0.0 - min_throttle;
+					for (auto &th : motor_throttles)
+						th += shift;
+				}
+
+				for (auto &th : motor_throttles) {
+					th = std::clamp(th, 0.0, 1.0);
+				}
 			}
 
 			if (halted.load(std::memory_order_relaxed)) {
@@ -114,7 +135,6 @@ void ESCController::loop(std::stop_token st) {
 			} else {
 				apply_correction();
 			}
-
 
 			std::this_thread::sleep_for(std::chrono::milliseconds(5));
 		}

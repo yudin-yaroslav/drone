@@ -63,7 +63,7 @@ struct [[gnu::packed]] TextFragment {
 };
 
 class RadioClient {
-public:
+  public:
 	static constexpr std::string_view log_name = "RF24";
 
 	RadioClient(uint16_t ce_pin, uint16_t csn_pin, bool enabled, ExceptionChannel &exception_channel);
@@ -75,15 +75,15 @@ public:
 	void transmit(const void *data, size_t len, PacketType packet_type);
 	void transmit(std::string_view message);
 	template <typename T> void transmit(const T &data, PacketType type) { transmit(&data, sizeof(T), type); }
-private:
+
+  private:
 	bool init();
 	bool send_packet(const Packet &packet);
 	void handle_reply(const Packet &reply);
 
 	static uint32_t current_timestamp_ms();
 
-	template <typename T>
-	T read_payload(const Packet &packet) {
+	template <typename T> T read_payload(const Packet &packet) {
 		T value{};
 		std::memcpy(&value, packet.payload.data(), sizeof(T));
 		return value;
@@ -110,17 +110,9 @@ private:
 
 class RadioStreamBuf : public std::streambuf {
   public:
-	RadioStreamBuf(std::streambuf *console_buf, RadioClient *radio, bool enable_file_logging = true, const std::string &file_prefix = "radio_log_")
-        : m_console_buf(console_buf), m_radio(radio) {
-        if (enable_file_logging) {
-            std::string log_filepath = generate_timestamped_filename(file_prefix);
-            m_file.open(log_filepath, std::ios::out);
-        }
-    }
+	RadioStreamBuf(std::streambuf *console_buf, RadioClient *radio) : m_console_buf(console_buf), m_radio(radio) {}
 
-	~RadioStreamBuf() override {
-        sync();
-    }
+	~RadioStreamBuf() override { sync(); }
 
   protected:
 	int overflow(int ch) override {
@@ -140,33 +132,24 @@ class RadioStreamBuf : public std::streambuf {
 
 	int sync() override {
 		if (m_console_buf) {
-            m_console_buf->pubsync();
-        }
+			m_console_buf->pubsync();
+		}
 
-        if (!m_buffer.empty()) {
-            flush_line();
-        }
-
-        if (m_file.is_open()) {
-            m_file.flush();
-        }
+		if (!m_buffer.empty()) {
+			flush_line();
+		}
 
 		return 0;
 	}
 
   private:
-
 	void flush_line() {
 		std::string message = strip_ansi(m_buffer);
-        m_buffer.clear();
+		m_buffer.clear();
 
-        if (m_radio) {
-            m_radio->transmit(message);
-        }
-
-        if (m_file.is_open()) {
-            m_file << message << '\n';
-        }
+		if (m_radio) {
+			m_radio->transmit(message);
+		}
 	}
 
 	static std::string strip_ansi(std::string_view input) {
@@ -195,24 +178,9 @@ class RadioStreamBuf : public std::streambuf {
 		return out;
 	}
 
-	static std::string generate_timestamped_filename(const std::string &prefix) {
-        auto now = std::chrono::system_clock::now();
-        std::time_t now_time = std::chrono::system_clock::to_time_t(now);
-        
-        std::tm bt{};
-        localtime_r(&now_time, &bt);
-
-        std::ostringstream oss;
-        oss << prefix
-            << std::put_time(&bt, "%Y-%m-%d_%H-%M-%S")
-            << ".log";
-        return oss.str();
-    }
-
 	std::streambuf *m_console_buf;
-    RadioClient *m_radio;
-    std::string m_buffer;
-    std::ofstream m_file;
+	RadioClient *m_radio;
+	std::string m_buffer;
 };
 
 } // namespace communication

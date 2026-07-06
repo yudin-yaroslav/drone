@@ -28,13 +28,9 @@ class ESCController {
 	std::array<double, 4> get_motor_throttles();
 	void apply_correction();
 
-	void set_halted(bool value) {
-		halted.store(value, std::memory_order_relaxed);
-	}
-	
-	bool is_halted() const {
-		return halted.load(std::memory_order_relaxed);
-	}
+	void set_halted(bool value) { halted.store(value, std::memory_order_relaxed); }
+
+	bool is_halted() const { return halted.load(std::memory_order_relaxed); }
 
   private:
 	void loop(std::stop_token st);
@@ -45,6 +41,9 @@ class ESCController {
 	double K_p = 0.2;
 	double K_i = 0.0005;
 	double K_d = 0.01;
+
+	const Vec2 com_offset{0.0, 0.0};
+	const double arm_length = 20.0;
 
 	Quat orient;
 	Vec2 target_tilt{Vec2::Zero()};
