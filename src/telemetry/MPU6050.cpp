@@ -65,14 +65,11 @@ MPU6050::~MPU6050() {
 
 void MPU6050::loop(std::stop_token st) {
 	using clock = std::chrono::steady_clock;
-
 	std::uint64_t sample_count = 0;
 	auto window_start = clock::now();
 
 	try {
 		if (mock_data) {
-			available = true;
-
 			std::mt19937 rng(std::random_device{}());
 
 			std::normal_distribution<double> accel_noise(0.0, 0.1);
@@ -81,13 +78,13 @@ void MPU6050::loop(std::stop_token st) {
 			while (!st.stop_requested()) {
 				{
 					std::lock_guard lock(data_mutex);
-
 					accel = Vec3(accel_noise(rng), accel_noise(rng), GRAVITY_ACCEL + accel_noise(rng));
-
 					gyro = Vec3(gyro_noise(rng), gyro_noise(rng), gyro_noise(rng));
+					data_ready = true;
 				}
+				cv.notify_one();
 
-				std::this_thread::sleep_for(std::chrono::milliseconds(10));
+				std::this_thread::sleep_for(std::chrono::milliseconds(2));
 			}
 		} else {
 			auto int_request = gpiod::chip("/dev/gpiochip0")
@@ -101,8 +98,9 @@ void MPU6050::loop(std::stop_token st) {
 			gpiod::edge_event_buffer buffer(1);
 
 			while (!st.stop_requested()) {
-				if (!int_request.wait_edge_events(std::chrono::milliseconds(20)))
+				if (!int_request.wait_edge_events(std::chrono::milliseconds(20))) {
 					continue;
+				}
 
 				int_request.read_edge_events(buffer);
 
@@ -110,29 +108,22 @@ void MPU6050::loop(std::stop_token st) {
 				std::optional<Eigen::Vector3i> raw_gyro = read_raw_gyro();
 
 				if (!raw_accel || !raw_gyro) {
-					std::this_thread::sleep_for(std::chrono::milliseconds(100));
 					continue;
 				}
 
-				Vec3 new_accel = calc_accel(raw_accel->cast<double>());
-				Vec3 new_gyro = calc_gyro(raw_gyro->cast<double>());
-
 				{
 					std::lock_guard<std::mutex> lock(data_mutex);
-					accel = new_accel;
-					gyro = new_gyro;
-					available = true;
+					accel = calc_accel(raw_accel->cast<double>());
+					gyro = calc_gyro(raw_gyro->cast<double>());
+					data_ready = true;
 				}
+				cv.notify_one();
 
 				++sample_count;
-
 				auto now = clock::now();
 				auto elapsed = std::chrono::duration<double>(now - window_start).count();
-				
 				if (elapsed >= 1.0) {
-					frequency_hz.store(sample_count / elapsed,
-									   std::memory_order_relaxed);
-				
+					frequency_hz.store(sample_count / elapsed, std::memory_order_relaxed);
 					sample_count = 0;
 					window_start = now;
 				}
@@ -212,14 +203,14 @@ std::optional<Eigen::Vector3i> MPU6050::read_raw_accel() {
 
 	if (res < 0) {
 		cout << format_log("Failed to read accelerometer data", LogLevel::Warning, log_name) << endl;
-		std::this_thread::sleep_for(5ms);
+		std::this_thread::sleep_for(50ms);
 		return std::nullopt;
 	}
 
 	if (res != 6) {
 		cout << format_log("Short accelerometer read. Expected 6 bytes, got " + std::to_string(res), LogLevel::Warning, log_name)
 			 << endl;
-		std::this_thread::sleep_for(5ms);
+		std::this_thread::sleep_for(50ms);
 		return std::nullopt;
 	}
 
@@ -238,14 +229,14 @@ std::optional<Eigen::Vector3i> MPU6050::read_raw_gyro() {
 
 	if (res < 0) {
 		cout << format_log("Failed to read gyroscope data", LogLevel::Warning, log_name) << endl;
-		std::this_thread::sleep_for(5ms);
+		std::this_thread::sleep_for(50ms);
 		return std::nullopt;
 	}
 
 	if (res != 6) {
 		cout << format_log("Short gyroscope read. Expected 6 bytes, got " + std::to_string(res), LogLevel::Warning, log_name)
 			 << endl;
-		std::this_thread::sleep_for(5ms);
+		std::this_thread::sleep_for(50ms);
 		return std::nullopt;
 	}
 
@@ -275,7 +266,7 @@ Vec3 MPU6050::calc_gyro(Vec3 raw_gyro) const {
 }
 
 Vec3 MPU6050::get_accel() const {
-	if (!available) {
+	if (!data_ready) {
 		cout << format_log("Accelerometer data is not ready yet", LogLevel::Warning, log_name) << endl;
 	}
 
@@ -284,7 +275,7 @@ Vec3 MPU6050::get_accel() const {
 }
 
 Vec3 MPU6050::get_gyro() const {
-	if (!available) {
+	if (!data_ready) {
 		cout << format_log("Gyroscope data is not ready yet", LogLevel::Warning, log_name) << endl;
 	}
 
@@ -426,10 +417,7 @@ void MPU6050::calibrate_accel(bool load_from_file, bool save_to_file) {
 void MPU6050::calibrate_gyro() {
 	calibrated = false;
 
-	cout << format_log(
-				"Keep the IMU completely stationary during gyro calibration",
-				LogLevel::Info, log_name)
-		 << endl;
+	cout << format_log("Keep the IMU completely stationary during gyro calibration", LogLevel::Info, log_name) << endl;
 
 	std::this_thread::sleep_for(std::chrono::seconds(2));
 
@@ -442,10 +430,7 @@ void MPU6050::calibrate_gyro() {
 
 	Vec3 bias = sum / static_cast<double>(1000);
 
-	cout << format_log(
-				fmt::format("Gyro bias: {:.6f}, {:.6f}, {:.6f}",
-							bias.x(), bias.y(), bias.z()),
-				LogLevel::Info, log_name)
+	cout << format_log(fmt::format("Gyro bias: {:.6f}, {:.6f}, {:.6f}", bias.x(), bias.y(), bias.z()), LogLevel::Info, log_name)
 		 << endl;
 
 	cout << "Save config? [y/n]" << endl;
@@ -460,6 +445,12 @@ void MPU6050::calibrate_gyro() {
 	} else {
 		cout << "Discarding new calibration data" << endl;
 	}
+}
+
+void MPU6050::wait_for_data() {
+	std::unique_lock<std::mutex> lock(data_mutex);
+	cv.wait(lock, [&] { return data_ready; });
+	data_ready = false;
 }
 
 } // namespace telemetry

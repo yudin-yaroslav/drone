@@ -60,8 +60,6 @@ void AK09911C::loop(std::stop_token st) {
 		using namespace std::chrono_literals;
 
 		if (mock_data) {
-			available = true;
-
 			std::mt19937 rng(std::random_device{}());
 			std::normal_distribution<double> flux_noise(0.0, 0.5);
 
@@ -71,72 +69,65 @@ void AK09911C::loop(std::stop_token st) {
 				{
 					std::lock_guard lock(data_mutex);
 					flux = earth_field + Vec3(flux_noise(rng), flux_noise(rng), flux_noise(rng));
+					data_ready = true;
 				}
+				cv.notify_one();
 
 				std::this_thread::sleep_for(10ms);
 			}
 
 			return;
-		}
-
-		std::this_thread::sleep_for(20ms);
-
-		while (!st.stop_requested()) {
-			std::this_thread::sleep_for(1ms);
-
-			const int st1_read = i2c_smbus_read_byte_data(f_dev, st1);
-			if (st1_read < 0) {
-				cout << format_log("Failed to read ST1", LogLevel::Warning, log_name) << endl;
-				available = false;
-				std::this_thread::sleep_for(5ms);
-				continue;
-			}
-
-			if (!(st1_read & (1 << drdy_bit))) {
+		} else {
+			while (!st.stop_requested()) {
 				std::this_thread::sleep_for(1ms);
-				continue;
-			}
 
-			std::optional<Eigen::Vector3i> raw_flux = read_raw_flux();
-			if (!raw_flux) {
-				cout << format_log("Failed to read magnetic field data", LogLevel::Warning, log_name) << endl;
-				available = false;
-				std::this_thread::sleep_for(5ms);
-				continue;
-			}
+				const int st1_read = i2c_smbus_read_byte_data(f_dev, st1);
+				if (st1_read < 0) {
+					cout << format_log("Failed to read ST1", LogLevel::Warning, log_name) << endl;
+					std::this_thread::sleep_for(5ms);
+					continue;
+				}
 
-			const int st2_read = i2c_smbus_read_byte_data(f_dev, st2);
-			if (st2_read < 0) {
-				cout << format_log("Failed to read ST2", LogLevel::Warning, log_name) << endl;
-				available = false;
-				std::this_thread::sleep_for(5ms);
-				continue;
-			}
+				if (!(st1_read & (1 << drdy_bit))) {
+					std::this_thread::sleep_for(1ms);
+					continue;
+				}
 
-			if (st2_read & (1 << hofs_bit)) {
-				cout << format_log("Magnetic overflow", LogLevel::Warning, log_name) << endl;
-				available = false;
-				std::this_thread::sleep_for(5ms);
-				continue;
-			}
+				std::optional<Eigen::Vector3i> raw_flux = read_raw_flux();
+				if (!raw_flux) {
+					cout << format_log("Failed to read magnetic field data", LogLevel::Warning, log_name) << endl;
+					std::this_thread::sleep_for(5ms);
+					continue;
+				}
 
-			{
-				std::lock_guard lock(data_mutex);
-				flux = calc_flux(raw_flux->cast<double>());
-				available = true;
-			}
+				const int st2_read = i2c_smbus_read_byte_data(f_dev, st2);
+				if (st2_read < 0) {
+					cout << format_log("Failed to read ST2", LogLevel::Warning, log_name) << endl;
+					std::this_thread::sleep_for(5ms);
+					continue;
+				}
 
-			++sample_count;
+				if (st2_read & (1 << hofs_bit)) {
+					cout << format_log("Magnetic overflow", LogLevel::Warning, log_name) << endl;
+					std::this_thread::sleep_for(5ms);
+					continue;
+				}
 
-			auto now = clock::now();
-			auto elapsed = std::chrono::duration<double>(now - window_start).count();
-			
-			if (elapsed >= 1.0) {
-				frequency_hz.store(sample_count / elapsed,
-								   std::memory_order_relaxed);
-			
-				sample_count = 0;
-				window_start = now;
+				{
+					std::lock_guard lock(data_mutex);
+					flux = calc_flux(raw_flux->cast<double>());
+					data_ready = true;
+				}
+				cv.notify_one();
+
+				++sample_count;
+				auto now = clock::now();
+				auto elapsed = std::chrono::duration<double>(now - window_start).count();
+				if (elapsed >= 1.0) {
+					frequency_hz.store(sample_count / elapsed, std::memory_order_relaxed);
+					sample_count = 0;
+					window_start = now;
+				}
 			}
 		}
 	} catch (...) {
@@ -317,6 +308,12 @@ void AK09911C::calibrate_flux(bool load_from_file, bool save_to_file) {
 	} else if (answer == 'n' || answer == 'N') {
 		cout << "Discarding new calibration data" << endl;
 	}
+}
+
+void AK09911C::wait_for_data() {
+	std::unique_lock<std::mutex> lock(data_mutex);
+	cv.wait(lock, [&] { return data_ready; });
+	data_ready = false;
 }
 
 } // namespace telemetry

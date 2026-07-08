@@ -6,6 +6,7 @@
 #pragma once
 
 #include "utils.hpp"
+#include <condition_variable>
 #include <gpiod.hpp>
 
 namespace telemetry {
@@ -73,21 +74,23 @@ class MPU6050 {
 												 : accel_range == AccelRange::G8  ? 0b00010000
 												 : accel_range == AccelRange::G16 ? 0b00011000
 																				  : 0b00000000;
+	static constexpr unsigned int int_pin = 17;
 
 	static constexpr std::string_view log_name = "MPU6050";
-	static constexpr unsigned int int_pin = 17;
 
 	MPU6050(bool enabled, ExceptionChannel &exception_channel);
 	~MPU6050();
 
 	Vec3 get_accel() const;
 	Vec3 get_gyro() const;
-	double get_frequency() const {
-		return frequency_hz.load(std::memory_order_relaxed);
-	}
+	double get_frequency() const { return frequency_hz.load(std::memory_order_relaxed); }
 
 	void calibrate_accel(bool load_from_file, bool save_to_file);
 	void calibrate_gyro();
+
+	std::condition_variable cv;
+	bool data_ready{false};
+	void wait_for_data();
 
   private:
 	std::optional<Eigen::Vector3i> read_raw_accel();
@@ -99,18 +102,17 @@ class MPU6050 {
 	void loop(std::stop_token st);
 
 	int f_dev{-1};
-	std::atomic<bool> calibrated = false;
-	std::atomic<bool> available = false;
 	std::atomic<bool> mock_data;
+	std::atomic<double> frequency_hz{0.0};
 
 	mutable std::mutex data_mutex;
 	Vec3 accel{Vec3::Zero()};
 	Vec3 gyro{Vec3::Zero()};
-	std::atomic<double> frequency_hz{0.0};
 
 	Mat3 A_accel;
 	Vec3 b_accel;
 	Vec3 c_gyro;
+	std::atomic<bool> calibrated{false};
 	void read_calib();
 	void write_calib();
 

@@ -81,11 +81,10 @@ double Madgwick::get_adaptive_beta_accel(const Vec3 &a) {
 
 void Madgwick::loop(std::stop_token st) {
 	using clock = std::chrono::steady_clock;
-
-	auto startup_time = steady_clock::now();
-
 	std::uint64_t sample_count = 0;
 	auto window_start = clock::now();
+
+	auto startup_time = steady_clock::now();
 
 	try {
 		std::this_thread::sleep_for(std::chrono::seconds(1));
@@ -98,21 +97,23 @@ void Madgwick::loop(std::stop_token st) {
 
 			if (dt <= 0.0) {
 				std::this_thread::sleep_for(std::chrono::milliseconds(10));
+				cout << format_log("Time went backwards", LogLevel::Warning, log_name) << endl;
 				continue;
 			}
 
 			if (!accel_gyro || !magnetometer) {
-				std::this_thread::sleep_for(std::chrono::milliseconds(10));
+				std::this_thread::sleep_for(std::chrono::milliseconds(100));
+				cout << format_log("No sensors attached", LogLevel::Warning, log_name) << endl;
 				continue;
 			}
 
+			accel_gyro->wait_for_data();
+
 			Vec3 accel = accel_gyro->get_accel(); // a
 			Vec3 gyro = accel_gyro->get_gyro();	  // w
-			Vec3 mag = magnetometer->get_flux();  // m
 
 			accel = Vec3(accel.x(), -accel.y(), -accel.z());
 			gyro = Vec3(gyro.x(), -gyro.y(), -gyro.z());
-			mag = Vec3(mag.y(), mag.x(), mag.z());
 
 			double elapsed = duration<double>(now - startup_time).count();
 
@@ -121,24 +122,12 @@ void Madgwick::loop(std::stop_token st) {
 
 			if (elapsed < 5.0) {
 				adaptive_beta_mag = beta_mag * 10.0;
-				adaptive_beta_accel = adaptive_beta_accel * 20.0;
 			}
 
 			if (accel.norm() > 1e-6)
 				accel.normalize();
 			else
 				accel.setZero();
-
-			if (mag.norm() > 1e-6)
-				mag.normalize();
-			else
-				mag.setZero();
-
-			Vec3 h = orient * mag;
-			double bx = std::sqrt(h.x() * h.x() + h.y() * h.y());
-			double bz = h.z();
-
-			Vec3 earth_mag(bx, 0, bz); // b
 
 			Eigen::Matrix<double, 3, 1> func_a = calc_func_accel(orient, accel);
 			Eigen::Matrix<double, 3, 4> Jacobian_a = calc_func_jacobian_accel(orient);
@@ -150,22 +139,39 @@ void Madgwick::loop(std::stop_token st) {
 			else
 				grad_a_xyzw.setZero();
 
-			Eigen::Matrix<double, 3, 1> func_m = calc_func_mag(orient, earth_mag, mag);
-			Eigen::Matrix<double, 3, 4> Jacobian_m = calc_func_jacobian_mag(orient, earth_mag);
-			Eigen::Vector4d grad_m = Jacobian_m.transpose() * func_m;
-			Eigen::Vector4d grad_m_xyzw(grad_m(1), grad_m(2), grad_m(3), grad_m(0));
-
-			if (grad_m_xyzw.norm() > 1e-6)
-				grad_m_xyzw.normalize();
-			else
-				grad_m_xyzw.setZero();
-
 			Quat gyro_quat(0, gyro.x(), gyro.y(), gyro.z());
 			Quat orient_dot_estimated;
 			orient_dot_estimated.coeffs() = 0.5 * (orient * gyro_quat).coeffs();
 
-			Eigen::Vector4d orient_dot_total =
-				orient_dot_estimated.coeffs() - (adaptive_beta_accel * grad_a_xyzw) - (adaptive_beta_mag * grad_m_xyzw);
+			Eigen::Vector4d orient_dot_total = orient_dot_estimated.coeffs() - (adaptive_beta_accel * grad_a_xyzw);
+
+			if (magnetometer->data_ready) {
+				Vec3 mag = magnetometer->get_flux(); // m
+				mag = Vec3(mag.y(), mag.x(), mag.z());
+
+				if (mag.norm() > 1e-6)
+					mag.normalize();
+				else
+					mag.setZero();
+
+				Vec3 h = orient * mag;
+				double bx = std::sqrt(h.x() * h.x() + h.y() * h.y());
+				double bz = h.z();
+
+				Vec3 earth_mag(bx, 0, bz); // b
+
+				Eigen::Matrix<double, 3, 1> func_m = calc_func_mag(orient, earth_mag, mag);
+				Eigen::Matrix<double, 3, 4> Jacobian_m = calc_func_jacobian_mag(orient, earth_mag);
+				Eigen::Vector4d grad_m = Jacobian_m.transpose() * func_m;
+				Eigen::Vector4d grad_m_xyzw(grad_m(1), grad_m(2), grad_m(3), grad_m(0));
+
+				if (grad_m_xyzw.norm() > 1e-6)
+					grad_m_xyzw.normalize();
+				else
+					grad_m_xyzw.setZero();
+
+				orient_dot_total -= (adaptive_beta_mag * grad_m_xyzw);
+			}
 
 			{
 				std::lock_guard lock(data_mutex);
@@ -173,17 +179,11 @@ void Madgwick::loop(std::stop_token st) {
 				orient.normalize();
 			}
 
-			std::this_thread::sleep_for(std::chrono::milliseconds(2));
-
 			++sample_count;
-
 			auto freq_now = clock::now();
 			auto freq_elapsed = std::chrono::duration<double>(freq_now - window_start).count();
-			
 			if (elapsed >= 1.0) {
-				frequency_hz.store(sample_count / freq_elapsed,
-								   std::memory_order_relaxed);
-			
+				frequency_hz.store(sample_count / freq_elapsed, std::memory_order_relaxed);
 				sample_count = 0;
 				window_start = freq_now;
 			}
@@ -192,6 +192,7 @@ void Madgwick::loop(std::stop_token st) {
 		exception_channel.push(std::current_exception());
 	}
 }
+
 const Quat Madgwick::get_orient() const {
 	std::lock_guard lock(data_mutex);
 	return orient;

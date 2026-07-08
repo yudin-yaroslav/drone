@@ -6,6 +6,7 @@
 #pragma once
 
 #include "utils.hpp"
+#include <condition_variable>
 
 namespace telemetry {
 
@@ -48,11 +49,13 @@ class AK09911C {
 
 	Vec3 get_flux() const;
 	double get_yaw() const;
-	double get_frequency() const {
-		return frequency_hz.load(std::memory_order_relaxed);
-	}
+	double get_frequency() const { return frequency_hz.load(std::memory_order_relaxed); }
 
 	void calibrate_flux(bool load_from_file, bool save_to_file);
+
+	std::condition_variable cv;
+	bool data_ready{false};
+	void wait_for_data();
 
   private:
 	std::optional<Eigen::Vector3i> read_raw_flux();
@@ -60,11 +63,10 @@ class AK09911C {
 	void loop(std::stop_token st);
 
 	int f_dev{-1};
-	std::atomic<bool> calibrated = false;
-	std::atomic<bool> available = false;
-	std::atomic<bool> mock_data;
+	std::atomic<bool> calibrated{false};
 
 	mutable std::mutex data_mutex;
+	std::atomic<bool> mock_data;
 	Vec3 flux{Vec3::Zero()};
 	std::atomic<double> frequency_hz{0.0};
 
