@@ -5,10 +5,7 @@
 
 namespace motors {
 
-enum class ControlMode {
-    Cascaded,
-    SingleLoop
-};
+enum class ControlMode { Cascaded, SingleLoop };
 
 class ESCController {
   public:
@@ -36,12 +33,14 @@ class ESCController {
 	std::array<double, 3> get_tilt_PID_coeffs();
 	std::array<double, 3> get_rate_PID_coeffs();
 	std::array<double, 4> get_motor_throttles();
-    ControlMode get_control_mode() const;
+	ControlMode get_control_mode() const;
 
 	void apply_correction();
 
 	void set_halted(bool value);
 	bool is_halted() const;
+
+	void reset_safe_mode();
 
   private:
 	double throttle_to_thrust(double value);
@@ -73,7 +72,7 @@ class ESCController {
 	double rate_K_i = 0.0;
 	double rate_K_d = 0.0;
 
-	const Vec2 com_offset{0.0, -0.8};
+	const Vec2 com_offset{0.0, -1.4};
 	const double arm_length = 20.0;
 
 	Quat orient;
@@ -96,6 +95,7 @@ class ESCController {
 	const double max_desired_rate = 3.0;
 
 	std::atomic<bool> halted{true};
+	std::atomic<bool> safe_mode{true};
 	mutable std::mutex data_mutex;
 
 	std::jthread worker;
