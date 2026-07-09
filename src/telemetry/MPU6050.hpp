@@ -84,6 +84,7 @@ class MPU6050 {
 	Vec3 get_accel() const;
 	Vec3 get_gyro() const;
 	double get_frequency() const { return frequency_hz.load(std::memory_order_relaxed); }
+	Vec2 get_gyro_tilt() const;
 
 	void calibrate_accel(bool load_from_file, bool save_to_file);
 	void calibrate_gyro();

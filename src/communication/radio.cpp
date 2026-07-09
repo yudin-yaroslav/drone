@@ -17,9 +17,7 @@ namespace communication {
 uint32_t RadioClient::current_timestamp_ms() {
 	static const auto start = std::chrono::steady_clock::now();
 	return static_cast<uint32_t>(
-		std::chrono::duration_cast<std::chrono::milliseconds>(
-			std::chrono::steady_clock::now() - start)
-			.count());
+		std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count());
 }
 
 RadioClient::RadioClient(uint16_t ce_pin, uint16_t csn_pin, bool enabled, ExceptionChannel &exception_channel)
@@ -30,8 +28,8 @@ RadioClient::RadioClient(uint16_t ce_pin, uint16_t csn_pin, bool enabled, Except
 	}
 
 	if (!init()) {
-		exception_channel.push(std::make_exception_ptr(std::runtime_error(
-			format_log("Failed to initialize nRF24L01+", LogLevel::Error, log_name))));
+		exception_channel.push(
+			std::make_exception_ptr(std::runtime_error(format_log("Failed to initialize nRF24L01+", LogLevel::Error, log_name))));
 		return;
 	}
 
@@ -73,10 +71,7 @@ void RadioClient::transmit(const void *data, size_t len, PacketType packet_type)
 	}
 
 	Packet packet{};
-	packet.header = PacketHeader{
-		static_cast<uint8_t>(packet_type),
-		current_timestamp_ms()
-	};
+	packet.header = PacketHeader{static_cast<uint8_t>(packet_type), current_timestamp_ms()};
 
 	std::memcpy(packet.payload.data(), data, len);
 
@@ -93,7 +88,8 @@ void RadioClient::transmit(std::string_view message) {
 	const size_t total_chunks = (message.size() + chunk_size - 1) / chunk_size;
 
 	if (total_chunks > std::numeric_limits<uint8_t>::max()) {
-		cerr << format_log("Text message too large to fragment with uint8_t fragment counter", LogLevel::Warning, log_name) << endl;
+		cerr << format_log("Text message too large to fragment with uint8_t fragment counter", LogLevel::Warning, log_name)
+			 << endl;
 		return;
 	}
 
@@ -114,10 +110,7 @@ void RadioClient::transmit(std::string_view message) {
 		std::memcpy(frag.data, message.data() + offset, len);
 
 		Packet packet{};
-		packet.header = PacketHeader{
-			static_cast<uint8_t>(PacketType::text_fragment),
-			current_timestamp_ms()
-		};
+		packet.header = PacketHeader{static_cast<uint8_t>(PacketType::text_fragment), current_timestamp_ms()};
 
 		std::memcpy(packet.payload.data(), &frag, sizeof(frag));
 
@@ -173,8 +166,9 @@ bool RadioClient::send_packet(const Packet &packet) {
 void RadioClient::handle_reply(const Packet &reply) {
 	switch (reply.header.type) {
 	case PacketType::set_base_throttle:
-	case PacketType::set_target_tilt:
-	case PacketType::set_PID_coeffs:
+	case PacketType::set_desired_tilt:
+	case PacketType::set_outer_PID_coeffs:
+	case PacketType::set_inner_PID_coeffs:
 		if (pid_controller == nullptr) {
 			cerr << format_log("Ignoring reply: no PID controller attached", LogLevel::Debug, log_name) << endl;
 			return;
@@ -199,47 +193,49 @@ void RadioClient::handle_reply(const Packet &reply) {
 		float throttle = read_payload<float>(reply);
 		pid_controller->set_base_throttle(throttle);
 
-		cout << format_log(
-			"Set base throttle to " + std::to_string(throttle),
-			LogLevel::Info,
-			log_name
-		) << endl;
+		cout << format_log("Set base throttle to " + std::to_string(throttle), LogLevel::Info, log_name) << endl;
 		break;
 	}
 
-	case PacketType::set_target_tilt: {
+	case PacketType::set_desired_tilt: {
 		Eigen::Vector2d tilt = read_payload<Eigen::Vector2f>(reply).cast<double>();
-		pid_controller->set_target_tilt(tilt);
+		pid_controller->set_desired_tilt(tilt);
 
-		cout << format_log(
-			"Set target tilt to (" + std::to_string(tilt.x()) + ", " +
-				std::to_string(tilt.y()) + ")",
-			LogLevel::Info,
-			log_name
-		) << endl;
+		cout << format_log("Set target tilt to (" + std::to_string(tilt.x()) + ", " + std::to_string(tilt.y()) + ")",
+						   LogLevel::Info, log_name)
+			 << endl;
 		break;
 	}
 
-	case PacketType::set_PID_coeffs: {
-		auto coeffs = read_payload<std::array<float, 3>>(reply);
-		pid_controller->set_PID_coeffs(coeffs);
+	case PacketType::set_outer_PID_coeffs: {
+		std::array<float, 3> coeffs = read_payload<std::array<float, 3>>(reply);
+		std::array<double, 3> double_coeffs{static_cast<double>(coeffs[0]), static_cast<double>(coeffs[1]),
+											static_cast<double>(coeffs[2])};
+		pid_controller->set_tilt_PID_coeffs(double_coeffs);
 
-		cout << format_log(
-			"Set PID coefficients to P=" + std::to_string(coeffs[0]) +
-				", I=" + std::to_string(coeffs[1]) +
-				", D=" + std::to_string(coeffs[2]),
-			LogLevel::Info,
-			log_name
-		) << endl;
+		cout << format_log("Set outer(tilt) PID coefficients to P=" + std::to_string(coeffs[0]) +
+							   ", I=" + std::to_string(coeffs[1]) + ", D=" + std::to_string(coeffs[2]),
+						   LogLevel::Info, log_name)
+			 << endl;
+		break;
+	}
+
+	case PacketType::set_inner_PID_coeffs: {
+		std::array<float, 3> coeffs = read_payload<std::array<float, 3>>(reply);
+		std::array<double, 3> double_coeffs{static_cast<double>(coeffs[0]), static_cast<double>(coeffs[1]),
+											static_cast<double>(coeffs[2])};
+		pid_controller->set_rate_PID_coeffs(double_coeffs);
+
+		cout << format_log("Set inner(rate) PID coefficients to P=" + std::to_string(coeffs[0]) +
+							   ", I=" + std::to_string(coeffs[1]) + ", D=" + std::to_string(coeffs[2]),
+						   LogLevel::Info, log_name)
+			 << endl;
 		break;
 	}
 
 	case PacketType::abort_flight:
-		exception_channel.push(
-			std::make_exception_ptr(
-				std::runtime_error(format_log("Flight aborted by remote controller", LogLevel::Error, log_name))
-			)
-		);
+		exception_channel.push(std::make_exception_ptr(
+			std::runtime_error(format_log("Flight aborted by remote controller", LogLevel::Error, log_name))));
 		break;
 
 	case PacketType::esc_arm: {
@@ -286,14 +282,11 @@ void RadioClient::handle_reply(const Packet &reply) {
 		} else if (0 <= motor && motor <= 3)
 			esc_manager->disable_channel(motor);
 
-		cout << format_log(
-				motor == 17
-				? "Powered off all ESCs"
-				: "Powered off ESC " + std::to_string(motor),
-			LogLevel::Info,
-			log_name
+		cout << format_log(motor == 17 ? "Powered off all ESCs" : "Powered off ESC " + std::to_string(motor), LogLevel::Info,
+						   log_name
 
-		) << endl;
+						   )
+			 << endl;
 		break;
 	}
 
@@ -310,23 +303,14 @@ void RadioClient::handle_reply(const Packet &reply) {
 	case PacketType::set_pid_halted: {
 		bool halted = read_payload<bool>(reply);
 		pid_controller->set_halted(halted);
-		cout << format_log(
-			halted
-			? "PID controller halted"
-			: "PID controller not halted",
-		LogLevel::Info,
-		log_name
-		) << endl;
+		cout << format_log(halted ? "PID controller halted" : "PID controller not halted", LogLevel::Info, log_name) << endl;
 
 		break;
 	}
 
 	default:
-		cout << format_log(
-			"Unknown reply packet type: " + std::to_string(reply.header.type),
-			LogLevel::Warning,
-			log_name
-		) << endl;
+		cout << format_log("Unknown reply packet type: " + std::to_string(reply.header.type), LogLevel::Warning, log_name)
+			 << endl;
 		break;
 	}
 }

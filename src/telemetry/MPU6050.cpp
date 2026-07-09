@@ -266,6 +266,7 @@ Vec3 MPU6050::calc_gyro(Vec3 raw_gyro) const {
 	}
 }
 
+// TODO: add a flag to disable data_ready
 Vec3 MPU6050::get_accel() const {
 	std::lock_guard<std::mutex> lock(data_mutex);
 	data_ready = false;
@@ -276,6 +277,11 @@ Vec3 MPU6050::get_gyro() const {
 	std::lock_guard<std::mutex> lock(data_mutex);
 	data_ready = false;
 	return gyro;
+}
+
+Vec2 MPU6050::get_gyro_tilt() const {
+	std::lock_guard<std::mutex> lock(data_mutex);
+	return {gyro.x(), gyro.y()};
 }
 
 static bool getch(char &c) {

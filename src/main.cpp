@@ -53,10 +53,10 @@ int main() {
 	Madgwick madgwick{0.1, 0.1, &accel_gyro, &magnetometer, exception_channel};
 
 	// Control
-	ESCController esc_pid{&madgwick, &esc_manager, exception_channel};
+	ESCController esc_pid{&madgwick, &accel_gyro, &esc_manager, exception_channel};
 	radio.attach_pid_controller(&esc_pid);
 	radio.attach_esc_manager(&esc_manager);
-	
+
 	// accel_gyro.calibrate_gyro();
 	// magnetometer.calibrate_flux(true, false);
 
@@ -103,8 +103,10 @@ int main() {
 
 					state.motor_throttles = to_float_array(esc_pid.get_motor_throttles());
 					state.base_throttle = static_cast<float>(esc_pid.get_base_throttle());
-					state.target_tilt = esc_pid.get_target_tilt().cast<float>();
-					state.PID_coeffs = to_float_array(esc_pid.get_PID_coeffs());
+					state.desired_tilt = esc_pid.get_desired_tilt().cast<float>();
+					state.desired_rate = esc_pid.get_desired_rate().cast<float>();
+					state.outer_PID_coeffs = to_float_array(esc_pid.get_tilt_PID_coeffs());
+					state.inner_PID_coeffs = to_float_array(esc_pid.get_rate_PID_coeffs());
 					// state.PID_gains = to_float_array(esc_pid.get_PID_gains());
 
 					local_state = state;
@@ -119,9 +121,10 @@ int main() {
 
 				radio.transmit(local_state.motor_throttles, PacketType::motor_throttles);
 				radio.transmit(local_state.base_throttle, PacketType::base_throttle);
-				radio.transmit(local_state.target_tilt, PacketType::target_tilt);
-				radio.transmit(local_state.PID_coeffs, PacketType::PID_coeffs);
-				// radio.transmit(local_state.PID_gains, PacketType::PID_gains);
+				radio.transmit(local_state.desired_tilt, PacketType::desired_tilt);
+				radio.transmit(local_state.desired_rate, PacketType::desired_rate);
+				radio.transmit(local_state.outer_PID_coeffs, PacketType::outer_PID_coeffs);
+				radio.transmit(local_state.inner_PID_coeffs, PacketType::inner_PID_coeffs);
 
 				csv_telemetry_logger.log(local_state);
 			}

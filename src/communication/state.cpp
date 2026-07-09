@@ -12,8 +12,10 @@ void CsvTelemetryLogger::write_header() {
 		<< "temperature,pressure,"
 		<< "motor_0,motor_1,motor_2,motor_3,"
 		<< "base_throttle,"
-		<< "target_tilt_x,target_tilt_y,"
-		<< "PID_coeffs_0,PID_coeffs_1,PID_coeffs_2\n";
+		<< "desired_tilt_x,desired_tilt_y,"
+		<< "desired_rate_x,desired_rate_y,"
+		<< "outer_P,outer_I,outer_D,"
+		<< "inner_P,inner_I,inner_D\n";
 }
 
 void CsvTelemetryLogger::write_sample(const Sample &s) {
@@ -21,12 +23,14 @@ void CsvTelemetryLogger::write_sample(const Sample &s) {
 	const State &st = s.state;
 
 	out << ms << ',' << st.orientation.x() << ',' << st.orientation.y() << ',' << st.orientation.z() << ',' << st.orientation.w()
-		<< ',' << st.altitude_barometer << ',' << st.angular_velocity_gyro.x() << ',' << st.angular_velocity_gyro.y()
-		<< ',' << st.angular_velocity_gyro.z() << ',' << st.acceleration_accel.x() << ',' << st.acceleration_accel.y() << ',' << st.acceleration_accel.z() << ','
-		<< st.flux.x() << ',' << st.flux.y() << ',' << st.flux.z() << ',' << st.temperature << ',' << st.pressure << ','
-		<< st.motor_throttles[0] << ',' << st.motor_throttles[1] << ',' << st.motor_throttles[2] << ',' << st.motor_throttles[3]
-		<< ',' << st.base_throttle << ',' << st.target_tilt.x() << ',' << st.target_tilt.y() << ',' << st.PID_coeffs[0] << ','
-		<< st.PID_coeffs[1] << ',' << st.PID_coeffs[2] << '\n';
+		<< ',' << st.altitude_barometer << ',' << st.angular_velocity_gyro.x() << ',' << st.angular_velocity_gyro.y() << ','
+		<< st.angular_velocity_gyro.z() << ',' << st.acceleration_accel.x() << ',' << st.acceleration_accel.y() << ','
+		<< st.acceleration_accel.z() << ',' << st.flux.x() << ',' << st.flux.y() << ',' << st.flux.z() << ',' << st.temperature
+		<< ',' << st.pressure << ',' << st.motor_throttles[0] << ',' << st.motor_throttles[1] << ',' << st.motor_throttles[2]
+		<< ',' << st.motor_throttles[3] << ',' << st.base_throttle << ',' << st.desired_tilt.x() << ',' << st.desired_tilt.y()
+		<< ',' << st.desired_rate.x() << ',' << st.desired_rate.y() << ',' << st.outer_PID_coeffs[0] << ','
+		<< st.outer_PID_coeffs[1] << ',' << st.outer_PID_coeffs[2] << ',' << st.inner_PID_coeffs[0] << ','
+		<< st.inner_PID_coeffs[1] << ',' << st.inner_PID_coeffs[2] << '\n';
 }
 
 void CsvTelemetryLogger::loop(std::stop_token st) {

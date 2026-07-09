@@ -2,14 +2,9 @@
 
 namespace motors {
 
-void ESCController::set_target_tilt(const Vec2 &new_tilt) {
+void ESCController::set_desired_tilt(const Vec2 &new_tilt) {
 	std::lock_guard lock(data_mutex);
-	target_tilt = new_tilt;
-}
-
-Vec2 ESCController::get_target_tilt() {
-	std::lock_guard lock(data_mutex);
-	return target_tilt;
+	desired_tilt = new_tilt;
 }
 
 void ESCController::set_base_throttle(double new_base_throttle) {
@@ -17,11 +12,23 @@ void ESCController::set_base_throttle(double new_base_throttle) {
 	base_throttle = new_base_throttle;
 }
 
-void ESCController::set_PID_coeffs(std::array<float, 3> new_PID_coeffs) {
+void ESCController::set_tilt_PID_coeffs(const std::array<double, 3> &coeffs) {
 	std::lock_guard lock(data_mutex);
-	K_p = new_PID_coeffs[0];
-	K_i = new_PID_coeffs[1];
-	K_d = new_PID_coeffs[2];
+	tilt_K_p = coeffs[0];
+	tilt_K_i = coeffs[1];
+	tilt_K_d = coeffs[2];
+}
+
+void ESCController::set_rate_PID_coeffs(const std::array<double, 3> &coeffs) {
+	std::lock_guard lock(data_mutex);
+	rate_K_p = coeffs[0];
+	rate_K_i = coeffs[1];
+	rate_K_d = coeffs[2];
+}
+
+Vec2 ESCController::get_desired_tilt() {
+	std::lock_guard lock(data_mutex);
+	return desired_tilt;
 }
 
 double ESCController::get_base_throttle() {
@@ -29,9 +36,19 @@ double ESCController::get_base_throttle() {
 	return base_throttle;
 }
 
-Vec2 ESCController::get_correction() {
+std::array<double, 3> ESCController::get_tilt_PID_coeffs() {
 	std::lock_guard lock(data_mutex);
-	return correction;
+	return {tilt_K_p, tilt_K_i, tilt_K_d};
+}
+
+std::array<double, 3> ESCController::get_rate_PID_coeffs() {
+	std::lock_guard lock(data_mutex);
+	return {rate_K_p, rate_K_i, rate_K_d};
+}
+
+Vec2 ESCController::get_desired_rate() {
+	std::lock_guard lock(data_mutex);
+	return desired_rate;
 }
 
 std::array<double, 4> ESCController::get_motor_throttles() {
@@ -39,40 +56,24 @@ std::array<double, 4> ESCController::get_motor_throttles() {
 	return motor_throttles;
 }
 
-std::array<double, 3> ESCController::get_PID_coeffs() {
-	std::lock_guard lock(data_mutex);
-	return {K_p, K_i, K_d};
-}
-
-std::array<double, 6> ESCController::get_PID_gains() {
-	std::lock_guard lock(data_mutex);
-	return {P_gain.x(), P_gain.y(), I_gain.x(), I_gain.y(), D_gain.x(), D_gain.y()};
-}
-
 void ESCController::apply_correction() {
-	std::lock_guard lock(data_mutex);
+	std::array<double, 4> throttles;
 
-	esc_manager->set_throttle(0, motor_throttles[0]);
-	esc_manager->set_throttle(1, motor_throttles[1]);
-	esc_manager->set_throttle(2, motor_throttles[2]);
-	esc_manager->set_throttle(3, motor_throttles[3]);
+	{
+		std::lock_guard lock(data_mutex);
+		throttles = motor_throttles;
+	}
+
+	for (int i = 0; i < 4; ++i) {
+		esc_manager->set_throttle(i, throttles[i]);
+	}
 }
 
-void ESCController::update_coeffs_ziegler_nichols(double K_u, double T_u) {
-	K_p = 0.6 * K_u;
-
-	double T_i = T_u / 2;
-	double T_d = T_u / 8;
-
-	K_i = K_p / T_i;
-	K_d = K_p * T_d;
-}
+void ESCController::set_halted(bool value) { halted.store(value, std::memory_order_relaxed); }
+bool ESCController::is_halted() const { return halted.load(std::memory_order_relaxed); }
 
 void ESCController::loop(std::stop_token st) {
 	try {
-		Vec2 prev_error = Vec2::Zero();
-		Vec2 integral = Vec2::Zero();
-
 		auto prev_time = std::chrono::steady_clock::now();
 
 		while (!st.stop_requested()) {
@@ -81,84 +82,95 @@ void ESCController::loop(std::stop_token st) {
 			prev_time = now;
 
 			if (dt <= 0.0) {
-				dt = 1e-3;
+				cout << format_log("Time went backwards", LogLevel::Warning, log_name) << endl;
+				dt = 1e-6;
 			}
 
 			if (halted.load(std::memory_order_relaxed)) {
-				integral = Vec2::Zero();
-				prev_error = Vec2::Zero();
+				tilt_integral = Vec2::Zero();
+				tilt_prev_error = Vec2::Zero();
+				rate_integral = Vec2::Zero();
+				rate_prev_error = Vec2::Zero();
 
 				{
 					std::lock_guard lock(data_mutex);
+					desired_rate = Vec2::Zero();
 					correction = Vec2::Zero();
-					P_gain = Vec2::Zero();
-					I_gain = Vec2::Zero();
-					D_gain = Vec2::Zero();
+					motor_throttles = {0.0, 0.0, 0.0, 0.0};
+				}
 
-					for (int i = 0; i < 4; ++i)
-						motor_throttles[i] = 0.0;
+				for (int i = 0; i < 4; ++i)
+					esc_manager->set_throttle(i, 0.0);
+			} else {
+				Vec2 local_desired_tilt;
+				double local_base_throttle;
+
+				{
+					std::lock_guard lock(data_mutex);
+					local_desired_tilt = desired_tilt;
+					local_base_throttle = base_throttle;
+				}
+
+				Vec2 current_tilt = madgwick->get_tilt();
+
+				Vec2 tilt_error = local_desired_tilt - current_tilt;
+				tilt_error.x() = wrap_angle(tilt_error.x());
+				tilt_error.y() = wrap_angle(tilt_error.y());
+
+				Vec2 local_desired_rate = update_tilt_pid(tilt_error, dt);
+				local_desired_rate.x() = std::clamp(local_desired_rate.x(), -max_desired_rate, max_desired_rate);
+				local_desired_rate.y() = std::clamp(local_desired_rate.y(), -max_desired_rate, max_desired_rate);
+
+				Vec2 current_rate = gyro->get_gyro_tilt();
+				Vec2 rate_error = local_desired_rate - current_rate;
+
+				Vec2 local_correction = update_rate_pid(rate_error, dt);
+
+				const double roll = correction.x();
+				const double pitch = correction.y();
+
+				const double kx = 2.0 * com_offset.x() / arm_length;
+				const double ky = 2.0 * com_offset.y() / arm_length;
+
+				std::array<double, 4> desired_thrusts;
+				desired_thrusts[0] = base_throttle * (1.0 + kx) - pitch; // Front
+				desired_thrusts[1] = base_throttle * (1.0 + ky) + roll;	 // Left
+				desired_thrusts[2] = base_throttle * (1.0 - kx) + pitch; // Rear
+				desired_thrusts[3] = base_throttle * (1.0 - ky) - roll;	 // Right
+
+				double max_thrust = *std::max_element(desired_thrusts.begin(), desired_thrusts.end());
+				double min_thrust = *std::min_element(desired_thrusts.begin(), desired_thrusts.end());
+
+				if (max_thrust > 1.0) {
+					double shift = max_thrust - 1.0;
+					for (auto &th : desired_thrusts)
+						th -= shift;
+				}
+				if (min_thrust < 0.0) {
+					double shift = 0.0 - min_thrust;
+					for (auto &th : desired_thrusts)
+						th += shift;
 				}
 
 				for (int i = 0; i < 4; ++i) {
-					esc_manager->set_throttle(i, 0.0);
+					double clamped_thrust = std::clamp(desired_thrusts[i], 0.0, 1.0);
+					motor_throttles[i] = std::clamp(thrust_to_throttle(clamped_thrust), 0.0, 1.0);
 				}
-			} else {
-				Vec2 error = target_tilt - madgwick->get_tilt();
-				error.x() = wrap_angle(error.x());
-				error.y() = wrap_angle(error.y());
 
-				integral += error * dt;
+				std::array<double, 4> local_motor_throttles;
 
-				Vec2 delta_error = error - prev_error;
-				delta_error.x() = wrap_angle(delta_error.x());
-				delta_error.y() = wrap_angle(delta_error.y());
-
-				Vec2 derivative = delta_error / dt;
-				{
-					std::lock_guard lock(data_mutex);
-
-					P_gain = K_p * error;
-					I_gain = K_i * integral;
-					D_gain = K_d * derivative;
-
-					correction = P_gain + I_gain + D_gain;
+				for (int i = 0; i < 4; ++i) {
+					double thrust = std::clamp(desired_thrusts[i], 0.0, 1.0);
+					local_motor_throttles[i] = std::clamp(thrust_to_throttle(thrust), 0.0, 1.0);
 				}
-				prev_error = error;
 
 				{
 					std::lock_guard lock(data_mutex);
 
-					const double roll = correction.x();
-					const double pitch = correction.y();
+					desired_rate = local_desired_rate;
+					correction = local_correction;
 
-					const double kx = 2.0 * com_offset.x() / arm_length;
-					const double ky = 2.0 * com_offset.y() / arm_length;
-
-					std::array<double, 4> desired_thrusts;
-					desired_thrusts[0] = base_throttle * (1.0 + kx) - pitch; // Front
-					desired_thrusts[1] = base_throttle * (1.0 + ky) + roll;	 // Left
-					desired_thrusts[2] = base_throttle * (1.0 - kx) + pitch; // Rear
-					desired_thrusts[3] = base_throttle * (1.0 - ky) - roll;	 // Right
-
-					double max_thrust = *std::max_element(desired_thrusts.begin(), desired_thrusts.end());
-					double min_thrust = *std::min_element(desired_thrusts.begin(), desired_thrusts.end());
-
-					if (max_thrust > 1.0) {
-						double shift = max_thrust - 1.0;
-						for (auto &th : desired_thrusts)
-							th -= shift;
-					}
-					if (min_thrust < 0.0) {
-						double shift = 0.0 - min_thrust;
-						for (auto &th : desired_thrusts)
-							th += shift;
-					}
-
-					for (int i = 0; i < 4; ++i) {
-						// double clamped_thrust = std::clamp(desired_thrusts[i], 0.0, 1.0);
-						double clamped_thrust = desired_thrusts[i];
-						motor_throttles[i] = std::clamp(clamped_thrust, 0.0, 1.0);
-					}
+					motor_throttles = local_motor_throttles;
 				}
 
 				apply_correction();
@@ -179,6 +191,28 @@ double ESCController::thrust_to_throttle(double target_thrust) {
 		return 0.0;
 
 	return (-quadratic_b + std::sqrt(discriminant)) / (2.0 * quadratic_a);
+}
+
+Vec2 ESCController::update_tilt_pid(const Vec2 &tilt_error, double dt) {
+	tilt_integral += tilt_error * dt;
+	clamp_vec(tilt_integral, -tilt_integral_limit, tilt_integral_limit);
+
+	Vec2 derivative = (tilt_error - tilt_prev_error) / dt;
+	tilt_prev_error = tilt_error;
+
+	return {tilt_K_p * tilt_error.x() + tilt_K_i * tilt_integral.x() + tilt_K_d * derivative.x(),
+			tilt_K_p * tilt_error.y() + tilt_K_i * tilt_integral.y() + tilt_K_d * derivative.y()};
+}
+
+Vec2 ESCController::update_rate_pid(const Vec2 &rate_error, double dt) {
+	rate_integral += rate_error * dt;
+	clamp_vec(rate_integral, -rate_integral_limit, rate_integral_limit);
+
+	Vec2 derivative = (rate_error - rate_prev_error) / dt;
+	rate_prev_error = rate_error;
+
+	return {rate_K_p * rate_error.x() + rate_K_i * rate_integral.x() + rate_K_d * derivative.x(),
+			rate_K_p * rate_error.y() + rate_K_i * rate_integral.y() + rate_K_d * derivative.y()};
 }
 
 } // namespace motors

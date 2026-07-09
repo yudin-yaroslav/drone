@@ -13,53 +13,79 @@ class ESCController {
 	static constexpr double quadratic_b = 90.65152;
 	static constexpr double quadratic_c = -2.03333;
 
-	ESCController(filters::Madgwick *madgwick, ESCManager *esc_manager, ExceptionChannel &exception_channel)
-		: madgwick(madgwick), esc_manager(esc_manager), exception_channel(exception_channel) {
-		// update_coeffs_ziegler_nichols(1.6, 0.58);
-
+	ESCController(filters::Madgwick *madgwick, telemetry::MPU6050 *gyro, ESCManager *esc_manager,
+				  ExceptionChannel &exception_channel)
+		: madgwick(madgwick), gyro(gyro), esc_manager(esc_manager), exception_channel(exception_channel) {
 		worker = std::jthread(&ESCController::loop, this);
 	}
 
-	void set_target_tilt(const Vec2 &new_tilt);
+	void set_desired_tilt(const Vec2 &new_tilt);
 	void set_base_throttle(double new_base_throttle);
-	void set_PID_coeffs(std::array<float, 3> new_PID_coeffs);
+	void set_tilt_PID_coeffs(const std::array<double, 3> &coeffs);
+	void set_rate_PID_coeffs(const std::array<double, 3> &coeffs);
 
-	Vec2 get_target_tilt();
 	double get_base_throttle();
-	std::array<double, 3> get_PID_coeffs();
-	std::array<double, 6> get_PID_gains();
-	Vec2 get_correction();
+	Vec2 get_desired_tilt();
+	Vec2 get_desired_rate();
+	std::array<double, 3> get_tilt_PID_coeffs();
+	std::array<double, 3> get_rate_PID_coeffs();
 	std::array<double, 4> get_motor_throttles();
 
 	void apply_correction();
 
-	void set_halted(bool value) { halted.store(value, std::memory_order_relaxed); }
-	bool is_halted() const { return halted.load(std::memory_order_relaxed); }
-
-	void update_coeffs_ziegler_nichols(double K_u, double T_u);
+	void set_halted(bool value);
+	bool is_halted() const;
 
   private:
 	double throttle_to_thrust(double value);
 	double thrust_to_throttle(double target_thrust);
 
+	static void clamp_vec(Vec2 &v, double lo, double hi) {
+		v.x() = std::clamp(v.x(), lo, hi);
+		v.y() = std::clamp(v.y(), lo, hi);
+	}
+
+	Vec2 update_tilt_pid(const Vec2 &tilt_error, double dt);
+	Vec2 update_rate_pid(const Vec2 &rate_error, double dt);
+
 	void loop(std::stop_token st);
 
 	filters::Madgwick *madgwick = nullptr;
 	ESCManager *esc_manager = nullptr;
+	telemetry::MPU6050 *gyro = nullptr;
 
-	double K_p = 1.25;
-	double K_i = 0.001;
-	double K_d = 0.07;
+	// Outer loop: tilt controller
+	double tilt_K_p = 1.25;
+	double tilt_K_i = 0.001;
+	double tilt_K_d = 0.07;
+
+	// Inner loop: rate controller
+	double rate_K_p = 0.8;
+	double rate_K_i = 0.002;
+	double rate_K_d = 0.02;
 
 	const Vec2 com_offset{0.0, 0.0};
 	const double arm_length = 20.0;
 
 	Quat orient;
-	Vec2 target_tilt{Vec2::Zero()};
+
+	Vec2 desired_tilt{Vec2::Zero()};
+	Vec2 desired_rate{Vec2::Zero()};
 	Vec2 correction{Vec2::Zero()};
+
 	double base_throttle{0.0};
 	std::array<double, 4> motor_throttles;
-	Vec2 P_gain{Vec2::Zero()}, I_gain{Vec2::Zero()}, D_gain{Vec2::Zero()};
+
+	Vec2 tilt_integral{Vec2::Zero()};
+	Vec2 tilt_prev_error{Vec2::Zero()};
+
+	Vec2 rate_integral{Vec2::Zero()};
+	Vec2 rate_prev_error{Vec2::Zero()};
+
+	const double tilt_integral_limit = 0.5;
+	const double rate_integral_limit = 0.5;
+	const double max_desired_rate = 3.0;
+
 	std::atomic<bool> halted{true};
 	mutable std::mutex data_mutex;
 

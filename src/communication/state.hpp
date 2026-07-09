@@ -18,9 +18,10 @@ template <std::size_t N> using Arrf = std::array<float, N>;
 	X(float, pressure, 0.0)                                                                                                      \
 	X(Arrf<4>, motor_throttles, {0.0})                                                                                           \
 	X(float, base_throttle, 0.0)                                                                                                 \
-	X(Eigen::Vector2f, target_tilt, Eigen::Vector2f::Zero())                                                                     \
-	X(Arrf<3>, PID_coeffs, {0.0})                                                                                                \
-	X(Arrf<6>, PID_gains, {0.0})
+	X(Eigen::Vector2f, desired_tilt, Eigen::Vector2f::Zero())                                                                    \
+	X(Eigen::Vector2f, desired_rate, Eigen::Vector2f::Zero())                                                                    \
+	X(Arrf<3>, outer_PID_coeffs, {0.0})                                                                                          \
+	X(Arrf<3>, inner_PID_coeffs, {0.0})
 
 struct State {
 #define X(type, name, init) type name = init;
