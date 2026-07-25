@@ -19,6 +19,8 @@ using namespace motors;
 #define RPI_HARDWARE true
 #define SENSORS_CALIBRATED true
 #define ESC_CALIBRATED true
+#define RADIO_AVAILABLE true
+#define GPS_AVAILABLE false
 
 std::atomic<bool> running = true;
 
@@ -33,7 +35,7 @@ int main() {
 
 	// Communication
 	UDPClient udp{"192.168.0.101", 5005, true};
-	RadioClient radio{22, 0, RPI_HARDWARE, exception_channel};
+	RadioClient radio{25, 0, RPI_HARDWARE && RADIO_AVAILABLE, exception_channel};
 	RadioStreamBuf radio_stream(std::cout.rdbuf(), &radio);
 	std::cout.rdbuf(&radio_stream);
 	CsvTelemetryLogger csv_telemetry_logger{"telemetry_"};
@@ -41,7 +43,7 @@ int main() {
 	// Sensors
 	MPU6050 accel_gyro{RPI_HARDWARE, exception_channel};
 	AK09911C magnetometer{RPI_HARDWARE, exception_channel};
-	NEO6M gps{RPI_HARDWARE, exception_channel};
+	NEO6M gps{RPI_HARDWARE && GPS_AVAILABLE, exception_channel};
 	BMP180 barometer{RPI_HARDWARE, exception_channel};
 
 	// Actuators
@@ -50,7 +52,7 @@ int main() {
 	ESCManager esc_manager{&pwm_manager, {0, 1, 2, 3}};
 
 	// Filters
-	Madgwick madgwick{0.01, 0.0, &accel_gyro, &magnetometer, exception_channel};
+	Madgwick madgwick{0.01, 0.01, &accel_gyro, &magnetometer, exception_channel};
 
 	// Control
 	ESCController esc_pid{&madgwick, &accel_gyro, &esc_manager, exception_channel};
@@ -64,7 +66,6 @@ int main() {
 	std::this_thread::sleep_for(milliseconds(500));
 
 	std::jthread radio_thread([&](std::stop_token st) {
-
 		auto next_orientation = steady_clock::now();
 		auto next_telemetry = next_orientation;
 
@@ -127,6 +128,8 @@ int main() {
 				radio.transmit(local_state.inner_PID_coeffs, PacketType::inner_PID_coeffs);
 
 				csv_telemetry_logger.log(local_state);
+
+				std::cerr << "wassup" << endl;
 			}
 
 			std::this_thread::sleep_for(milliseconds(1));
@@ -145,12 +148,22 @@ int main() {
 	// 	}
 	// });
 
-	while (running) {
-		std::this_thread::sleep_for(std::chrono::milliseconds(10));
-
-		while (auto eptr = exception_channel.pop()) {
-			rethrow_exception(*eptr);
+	try {
+		while (running) {
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+	
+			while (auto eptr = exception_channel.pop()) {
+				std::rethrow_exception(*eptr);
+			}
 		}
+	}
+	catch (const NormalShutdown&) {
+		cout << format_log("Flight termination requested by remote controller. Initiating graceful shutdown.", LogLevel::Info) << endl;
+		return 0;
+	}
+	catch (const std::exception& e) {
+		std::cerr << e.what() << '\n';
+		return 1;
 	}
 
 	return 0;

@@ -70,11 +70,11 @@ void ESCController::apply_correction() {
 
 	if (safe_mode) {
 		for (double &throttle : throttles) {
-			if (throttle > 0.8) {
+			if (throttle > 0.5) {
 				safe_forever = true;
 				break;
-			} else if (throttle > 0.4) {
-				throttle = 0.4;
+			} else if (throttle > 0.3) {
+				throttle = 0.3;
 			}
 		}
 	}
@@ -218,7 +218,6 @@ void ESCController::loop(std::stop_token st) {
 	}
 }
 
-// Kept purely as simple pass-throughs if your header file strictly demands them
 double ESCController::throttle_to_thrust(double value) { return value; }
 double ESCController::thrust_to_throttle(double value) { return value; }
 

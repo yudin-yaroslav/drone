@@ -34,6 +34,13 @@ class ExceptionChannel {
 	}
 };
 
+class NormalShutdown : public std::exception {
+public:
+	const char* what() const noexcept override {
+		return "Normal shutdown";
+	}
+};
+
 enum class LogLevel { Debug, Info, Warning, Error };
 
 inline std::string format_log(std::string_view msg, LogLevel level = LogLevel::Debug, std::string_view logname = "") {

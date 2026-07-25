@@ -63,16 +63,17 @@ class ESCController {
 	std::atomic<ControlMode> control_mode{ControlMode::SingleLoop};
 
 	// Outer loop: tilt controller
-	double tilt_K_p = 0.5;
+	double tilt_K_p = 0.2;
 	double tilt_K_i = 0.0;
 	double tilt_K_d = 0.0;
 
+	// WARN:
 	// Inner loop: rate controller
 	double rate_K_p = 0.0;
 	double rate_K_i = 0.0;
 	double rate_K_d = 0.0;
 
-	const Vec2 com_offset{0.0, -1.4};
+	const Vec2 com_offset{0.0, -1.2};
 	const double arm_length = 20.0;
 
 	Quat orient;

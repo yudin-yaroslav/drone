@@ -133,28 +133,26 @@ bool RadioClient::send_packet(const Packet &packet) {
 	std::vector<Packet> replies;
 	bool ok = false;
 
-	{
-		std::lock_guard<std::mutex> lock(radio_mutex);
+	constexpr uint32_t tx_timeout_ms = 50;
 
-		ok = radio->write(&packet, sizeof(Packet));
+	ok = radio->write(&packet, sizeof(Packet));
 
-		if (!ok) {
-			std::cerr << format_log("TX failed", LogLevel::Warning, log_name) << endl;
+	if (!ok) {
+		std::cerr << format_log("TX failed", LogLevel::Warning, log_name) << endl;
+	}
+
+	while (radio->available()) {
+		const uint8_t bytes = radio->getDynamicPayloadSize();
+
+		if (bytes < sizeof(PacketHeader) || bytes > sizeof(Packet)) {
+			cerr << format_log("Received malformed reply payload; flushing RX", LogLevel::Warning, log_name) << endl;
+			radio->flush_rx();
+			continue;
 		}
 
-		while (radio->available()) {
-			const uint8_t bytes = radio->getDynamicPayloadSize();
-
-			if (bytes < sizeof(PacketHeader) || bytes > sizeof(Packet)) {
-				std::cerr << format_log("Received malformed reply payload; flushing RX", LogLevel::Warning, log_name) << endl;
-				radio->flush_rx();
-				continue;
-			}
-
-			Packet reply{};
-			radio->read(&reply, bytes);
-			replies.push_back(reply);
-		}
+		Packet reply{};
+		radio->read(&reply, bytes);
+		replies.push_back(reply);
 	}
 
 	for (const Packet &reply : replies)
@@ -234,8 +232,7 @@ void RadioClient::handle_reply(const Packet &reply) {
 	}
 
 	case PacketType::abort_flight:
-		exception_channel.push(std::make_exception_ptr(
-			std::runtime_error(format_log("Flight aborted by remote controller", LogLevel::Error, log_name))));
+		exception_channel.push(std::make_exception_ptr(NormalShutdown{}));
 		break;
 
 	case PacketType::esc_arm: {
@@ -303,7 +300,7 @@ void RadioClient::handle_reply(const Packet &reply) {
 	case PacketType::set_pid_halted: {
 		bool halted = read_payload<bool>(reply);
 		pid_controller->set_halted(halted);
-		cout << format_log(halted ? "PID controller halted" : "PID controller not halted", LogLevel::Info, log_name) << endl;
+		cout << format_log(halted ? "PID controller halted" : "PID controller unhalted", LogLevel::Info, log_name) << endl;
 
 		break;
 	}
