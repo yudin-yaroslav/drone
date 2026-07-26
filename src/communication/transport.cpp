@@ -1,8 +1,21 @@
 #include "transport.hpp"
+#include <algorithm>
 
 namespace communication {
 
 void TransportManager::handle_reply(const Packet &reply) {
+	if (std::find(id_queue.begin(), id_queue.end(), reply.header.id) != id_queue.end()) {
+		cout << format_log("Duplicate ID, dropping the packet", LogLevel::Debug, log_name) << endl;
+		return;
+	}
+
+	id_queue.push_back(reply.header.id);
+
+	static constexpr size_t maximum_ids = 50;
+	if (id_queue.size() > maximum_ids) {
+		id_queue.pop_front();
+	}
+
 	switch (reply.header.type) {
 	case PacketType::set_base_throttle:
 	case PacketType::set_desired_tilt:

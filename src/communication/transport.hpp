@@ -62,6 +62,8 @@ class TransportManager {
 			std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count());
 	}
 
+	std::deque<uint32_t> id_queue;
+
 	std::atomic<uint16_t> next_message_id{0};
 	ExceptionChannel &exception_channel;
 };

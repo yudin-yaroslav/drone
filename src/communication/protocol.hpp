@@ -5,9 +5,10 @@ namespace communication {
 struct [[gnu::packed]] PacketHeader {
 	uint8_t type;
 	uint32_t timestamp;
+	uint32_t id;
 };
 
-static_assert(sizeof(PacketHeader) == 5);
+static_assert(sizeof(PacketHeader) == 9);
 
 enum PacketType : uint8_t {
 	orientation = 0,
