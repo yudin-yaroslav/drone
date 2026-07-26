@@ -5,95 +5,25 @@
 
 #pragma once
 
-#include "esc_controller.hpp"
-#include "pwm_manager.hpp"
-#include <condition_variable>
+#include "transport.hpp"
 
 class RF24;
 
 namespace communication {
 
-struct [[gnu::packed]] PacketHeader {
-	uint8_t type;
-	uint32_t timestamp;
-};
-
-static_assert(sizeof(PacketHeader) == 5);
-
-enum PacketType : uint8_t {
-	orientation = 0,
-	position = 1,
-	location_gps = 2,
-	location_optical = 3,
-	altitude_barometer = 4,
-	angular_velocity_gyro = 5,
-	acceleration_accel = 6,
-	flux = 7,
-	temperature = 8,
-	pressure = 9,
-	motor_throttles = 10,
-	base_throttle = 11,
-	desired_tilt = 12,
-	desired_rate = 13,
-	outer_PID_coeffs = 14,
-	inner_PID_coeffs = 15,
-	set_base_throttle = 111,
-	set_desired_tilt = 112,
-	set_outer_PID_coeffs = 114,
-	set_inner_PID_coeffs = 115,
-	esc_arm = 150,
-	esc_calibrate = 151,
-	esc_power_off = 152,
-	set_pid_halted = 153,
-	abort_flight = 200,
-	text_fragment = 100,
-	confirm_operation = 101,
-};
-
-struct Packet {
-	PacketHeader header;
-	std::array<uint8_t, 32 - sizeof(PacketHeader)> payload{};
-};
-
-static_assert(sizeof(Packet) == 32);
-
-struct [[gnu::packed]] TextFragment {
-	uint16_t message_id;
-	uint8_t fragment;
-	uint8_t fragments;
-	char data[23];
-};
-
-class RadioClient {
+class RadioChannel : public TransportChannel {
   public:
 	static constexpr std::string_view log_name = "RF24";
 
-	RadioClient(uint16_t ce_pin, uint16_t csn_pin, bool enabled, ExceptionChannel &exception_channel);
-	~RadioClient();
+	RadioChannel(uint16_t ce_pin, uint16_t csn_pin, bool enabled, ExceptionChannel &exception_channel);
+	~RadioChannel() override;
 
-	void attach_pid_controller(motors::ESCController *new_pid_controller) { pid_controller = new_pid_controller; }
-	void attach_esc_manager(motors::ESCManager *new_esc_manager) { esc_manager = new_esc_manager; }
-
-	void transmit(const void *data, size_t len, PacketType packet_type);
-	void transmit(std::string_view message);
-	template <typename T> void transmit(const T &data, PacketType type) { transmit(&data, sizeof(T), type); }
+	void send(const Packet &packet) override;
 
   private:
 	bool init();
-	bool send_packet(const Packet &packet);
-	void handle_reply(const Packet &reply);
-
-	static uint32_t current_timestamp_ms();
-
-	template <typename T> T read_payload(const Packet &packet) {
-		T value{};
-		std::memcpy(&value, packet.payload.data(), sizeof(T));
-		return value;
-	}
 
 	std::unique_ptr<RF24> radio;
-	motors::ESCController *pid_controller = nullptr;
-	motors::ESCManager *esc_manager = nullptr;
 
 	const uint8_t rpi_addr[5] = {'R', 'P', 'I', '0', '1'};
 	const uint8_t arduino_addr[5] = {'A', 'R', 'D', '0', '1'};
@@ -102,19 +32,15 @@ class RadioClient {
 	uint16_t csn_pin{};
 	bool enabled{true};
 
-	std::atomic<uint16_t> next_message_id{0};
-
-	std::mutex radio_mutex;
-	mutable std::mutex log_mutex;
-
 	ExceptionChannel &exception_channel;
 };
 
-class RadioStreamBuf : public std::streambuf {
+class TransportStreamBuf : public std::streambuf {
   public:
-	RadioStreamBuf(std::streambuf *console_buf, RadioClient *radio) : m_console_buf(console_buf), m_radio(radio) {}
+	TransportStreamBuf(std::streambuf *console_buf, TransportManager *transport_manager)
+		: m_console_buf(console_buf), m_transport_manager(transport_manager) {}
 
-	~RadioStreamBuf() override { sync(); }
+	~TransportStreamBuf() override { sync(); }
 
   protected:
 	int overflow(int ch) override {
@@ -149,8 +75,8 @@ class RadioStreamBuf : public std::streambuf {
 		std::string message = strip_ansi(m_buffer);
 		m_buffer.clear();
 
-		if (m_radio) {
-			m_radio->transmit(message);
+		if (m_transport_manager) {
+			m_transport_manager->transmit(message);
 		}
 	}
 
@@ -181,7 +107,7 @@ class RadioStreamBuf : public std::streambuf {
 	}
 
 	std::streambuf *m_console_buf;
-	RadioClient *m_radio;
+	TransportManager *m_transport_manager;
 	std::string m_buffer;
 };
 

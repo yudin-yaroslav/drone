@@ -1,8 +1,8 @@
-#include "state.hpp"
+#include "csv_logger.hpp"
 
-namespace communication {
+namespace telemetry {
 
-void CsvTelemetryLogger::write_header() {
+void CsvLogger::write_header() {
 	out << "time_ms,"
 		<< "orientation_x,orientation_y,orientation_z,orientation_w,"
 		<< "altitude_barometer,"
@@ -18,7 +18,7 @@ void CsvTelemetryLogger::write_header() {
 		<< "inner_P,inner_I,inner_D\n";
 }
 
-void CsvTelemetryLogger::write_sample(const Sample &s) {
+void CsvLogger::write_sample(const Sample &s) {
 	const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(s.t - t0).count();
 	const State &st = s.state;
 
@@ -33,7 +33,7 @@ void CsvTelemetryLogger::write_sample(const Sample &s) {
 		<< st.inner_PID_coeffs[1] << ',' << st.inner_PID_coeffs[2] << '\n';
 }
 
-void CsvTelemetryLogger::loop(std::stop_token st) {
+void CsvLogger::loop(std::stop_token st) {
 	while (!st.stop_requested()) {
 		std::deque<Sample> samples;
 
@@ -66,7 +66,7 @@ void CsvTelemetryLogger::loop(std::stop_token st) {
 	out.flush();
 }
 
-void CsvTelemetryLogger::log(const State &state) {
+void CsvLogger::log(const State &state) {
 	std::lock_guard lock(mutex);
 	queue.push_back({
 		.t = clock::now(),
@@ -74,4 +74,4 @@ void CsvTelemetryLogger::log(const State &state) {
 	});
 }
 
-} // namespace communication
+} // namespace telemetry

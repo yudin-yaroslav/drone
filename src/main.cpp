@@ -2,12 +2,14 @@
 #include "BMP180.hpp"
 #include "MPU6050.hpp"
 #include "NEO6M.hpp"
+#include "csv_logger.hpp"
 #include "esc_controller.hpp"
 #include "madgwick.hpp"
+#include "network.hpp"
 #include "pwm_manager.hpp"
 #include "radio.hpp"
 #include "state.hpp"
-#include "udp.hpp"
+#include "transport.hpp"
 #include <csignal>
 
 using namespace std;
@@ -18,8 +20,7 @@ using namespace motors;
 
 #define RPI_HARDWARE true
 #define SENSORS_CALIBRATED true
-#define ESC_CALIBRATED true
-#define RADIO_AVAILABLE true
+#define RADIO_AVAILABLE false
 #define GPS_AVAILABLE false
 
 std::atomic<bool> running = true;
@@ -34,11 +35,14 @@ int main() {
 	std::mutex state_mutex;
 
 	// Communication
-	UDPClient udp{"192.168.0.101", 5005, true};
-	RadioClient radio{25, 0, RPI_HARDWARE && RADIO_AVAILABLE, exception_channel};
-	RadioStreamBuf radio_stream(std::cout.rdbuf(), &radio);
-	std::cout.rdbuf(&radio_stream);
-	CsvTelemetryLogger csv_telemetry_logger{"telemetry_"};
+	TransportManager transport_manager{exception_channel};
+	NetworkChannel network{"192.168.4.7", 5005, true};
+	RadioChannel radio{25, 0, RPI_HARDWARE && RADIO_AVAILABLE, exception_channel};
+
+	TransportStreamBuf transport_stream(std::cout.rdbuf(), &transport_manager);
+	std::cout.rdbuf(&transport_stream);
+
+	CsvLogger csv_telemetry_logger{"telemetry_"};
 
 	// Sensors
 	MPU6050 accel_gyro{RPI_HARDWARE, exception_channel};
@@ -56,8 +60,11 @@ int main() {
 
 	// Control
 	ESCController esc_pid{&madgwick, &accel_gyro, &esc_manager, exception_channel};
-	radio.attach_pid_controller(&esc_pid);
-	radio.attach_esc_manager(&esc_manager);
+
+	transport_manager.add_transport_channel(&network);
+	transport_manager.add_transport_channel(&radio);
+	transport_manager.set_pid_controller(&esc_pid);
+	transport_manager.set_esc_manager(&esc_manager);
 
 	// accel_gyro.calibrate_gyro();
 	// magnetometer.calibrate_flux(true, false);
@@ -84,7 +91,7 @@ int main() {
 					local_state = state;
 				}
 
-				radio.transmit(local_state.orientation, PacketType::orientation);
+				transport_manager.transmit(local_state.orientation, PacketType::orientation);
 			}
 
 			if (now >= next_telemetry) {
@@ -113,19 +120,19 @@ int main() {
 					local_state = state;
 				}
 
-				radio.transmit(local_state.altitude_barometer, PacketType::altitude_barometer);
-				radio.transmit(local_state.angular_velocity_gyro, PacketType::angular_velocity_gyro);
-				radio.transmit(local_state.acceleration_accel, PacketType::acceleration_accel);
-				radio.transmit(local_state.flux, PacketType::flux);
-				// radio.transmit(local_state.temperature, PacketType::temperature);
-				// radio.transmit(local_state.pressure, PacketType::pressure);
+				transport_manager.transmit(local_state.altitude_barometer, PacketType::altitude_barometer);
+				transport_manager.transmit(local_state.angular_velocity_gyro, PacketType::angular_velocity_gyro);
+				transport_manager.transmit(local_state.acceleration_accel, PacketType::acceleration_accel);
+				transport_manager.transmit(local_state.flux, PacketType::flux);
+				// transport_manager.transmit(local_state.temperature, PacketType::temperature);
+				// transport_manager.transmit(local_state.pressure, PacketType::pressure);
 
-				radio.transmit(local_state.motor_throttles, PacketType::motor_throttles);
-				radio.transmit(local_state.base_throttle, PacketType::base_throttle);
-				radio.transmit(local_state.desired_tilt, PacketType::desired_tilt);
-				radio.transmit(local_state.desired_rate, PacketType::desired_rate);
-				radio.transmit(local_state.outer_PID_coeffs, PacketType::outer_PID_coeffs);
-				radio.transmit(local_state.inner_PID_coeffs, PacketType::inner_PID_coeffs);
+				transport_manager.transmit(local_state.motor_throttles, PacketType::motor_throttles);
+				transport_manager.transmit(local_state.base_throttle, PacketType::base_throttle);
+				transport_manager.transmit(local_state.desired_tilt, PacketType::desired_tilt);
+				transport_manager.transmit(local_state.desired_rate, PacketType::desired_rate);
+				transport_manager.transmit(local_state.outer_PID_coeffs, PacketType::outer_PID_coeffs);
+				transport_manager.transmit(local_state.inner_PID_coeffs, PacketType::inner_PID_coeffs);
 
 				csv_telemetry_logger.log(local_state);
 
@@ -151,17 +158,16 @@ int main() {
 	try {
 		while (running) {
 			std::this_thread::sleep_for(std::chrono::milliseconds(10));
-	
+
 			while (auto eptr = exception_channel.pop()) {
 				std::rethrow_exception(*eptr);
 			}
 		}
-	}
-	catch (const NormalShutdown&) {
-		cout << format_log("Flight termination requested by remote controller. Initiating graceful shutdown.", LogLevel::Info) << endl;
+	} catch (const NormalShutdown &) {
+		cout << format_log("Flight termination requested by remote controller. Initiating graceful shutdown.", LogLevel::Info)
+			 << endl;
 		return 0;
-	}
-	catch (const std::exception& e) {
+	} catch (const std::exception &e) {
 		std::cerr << e.what() << '\n';
 		return 1;
 	}

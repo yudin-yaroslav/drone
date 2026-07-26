@@ -47,14 +47,15 @@ add_executable(${PROJECT_NAME}
 	src/telemetry/BMP180.cpp
 	src/telemetry/NEO6M.cpp
 	src/telemetry/ellipsoid_fitter.cpp
+	src/telemetry/csv_logger.cpp
 	# src/telemetry/optical_flow.cpp
 
 	src/filters/madgwick.cpp
 	# src/filters/kalman.cpp
 
-	src/communication/udp.cpp
+	src/communication/network.cpp
 	src/communication/radio.cpp
-	src/communication/state.cpp
+	src/communication/transport.cpp
 
 	src/motors/pwm_manager.cpp
 	src/motors/esc_controller.cpp
