@@ -70,14 +70,18 @@ void ESCController::apply_correction() {
 
 	if (safe_mode) {
 		for (double &throttle : throttles) {
-			if (throttle > 0.7) {
+			if (throttle > 0.85) {
+				cout << format_log("Safe mode activated because throttle > max_throttle", LogLevel::Warning, log_name) << endl;
 				safe_forever = true;
 				break;
-			} else if (throttle > 0.5) {
-				throttle = 0.5;
+			} else if (throttle > 0.65) {
+				cout << format_log("The throttle exceeded the recommended value, throttle=" + std::to_string(throttle), LogLevel::Debug, log_name) << endl;
+				throttle = 0.65;
 			}
 		}
 	}
+
+	// cout << "throttles[3] = " << throttles[3] << ", throttles[1] = " << throttles[1] << endl;
 
 	constexpr double max_roll = M_PI / 2.0;
 
@@ -86,6 +90,7 @@ void ESCController::apply_correction() {
 	double roll = std::atan2(sinr_cosp, cosr_cosp);
 	
 	if (std::abs(roll) > max_roll) {
+		cout << format_log("Safe mode activated because |roll| > max_roll", LogLevel::Warning, log_name) << endl;
 		safe_forever = true;
 	}
 
@@ -110,6 +115,7 @@ bool ESCController::is_halted() const { return halted.load(std::memory_order_rel
 void ESCController::loop(std::stop_token st) {
 	try {
 		auto prev_time = std::chrono::steady_clock::now();
+		bool was_halted = true;
 
 		while (!st.stop_requested()) {
 			auto now = std::chrono::steady_clock::now();
@@ -123,9 +129,9 @@ void ESCController::loop(std::stop_token st) {
 
 			if (halted.load(std::memory_order_relaxed)) {
 				tilt_integral = Vec2::Zero();
-				tilt_prev_error = Vec2::Zero();
 				rate_integral = Vec2::Zero();
-				rate_prev_error = Vec2::Zero();
+
+				was_halted = true;
 
 				{
 					std::lock_guard lock(data_mutex);
@@ -154,6 +160,10 @@ void ESCController::loop(std::stop_token st) {
 				tilt_error.x() = wrap_angle(tilt_error.x());
 				tilt_error.y() = wrap_angle(tilt_error.y());
 
+				if (was_halted) {
+					tilt_prev_error = tilt_error;
+				}
+
 				Vec2 local_correction;
 
 				if (control_mode.load(std::memory_order_relaxed) == ControlMode::Cascaded) {
@@ -163,13 +173,19 @@ void ESCController::loop(std::stop_token st) {
 
 					Vec2 current_rate = gyro->get_gyro_tilt();
 					Vec2 rate_error = desired_rate_cmd - current_rate;
-					local_correction = update_rate_pid(rate_error, dt);
 
+					if (was_halted) {
+						rate_prev_error = rate_error;
+					}
+
+					local_correction = update_rate_pid(rate_error, dt);
 					local_desired_rate = desired_rate_cmd;
 				} else {
 					local_correction = update_tilt_pid(tilt_error, dt);
 					local_desired_rate = Vec2::Zero();
 				}
+
+				was_halted = false;
 
 				const double roll = local_correction.x();
 				const double pitch = local_correction.y();

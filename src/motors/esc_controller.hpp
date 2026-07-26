@@ -62,18 +62,21 @@ class ESCController {
 
 	std::atomic<ControlMode> control_mode{ControlMode::SingleLoop};
 
+	// TODO: save in a text file
+	// TODO: send to ground control station on startup
+	//
 	// Outer loop: tilt controller
-	double tilt_K_p = 0.3;
-	double tilt_K_i = 0.0;
-	double tilt_K_d = 0.0;
+	double tilt_K_p = 0.42;
+	double tilt_K_i = 0.01;
+	double tilt_K_d = 0.04;
 
-	// WARN:
+	// NOTE: remove, old feature
 	// Inner loop: rate controller
 	double rate_K_p = 0.0;
 	double rate_K_i = 0.0;
 	double rate_K_d = 0.0;
 
-	const Vec2 com_offset{0.0, -0.8};
+	const Vec2 com_offset{0.0, -1.2};
 	const double arm_length = 20.0;
 
 	Quat orient;
