@@ -36,6 +36,18 @@ NetworkChannel::NetworkChannel(const char *ip_addr, uint16_t port, bool enable_l
 		}
 	}
 
+	sockaddr_in local{};
+	local.sin_family = AF_INET;
+	local.sin_addr.s_addr = htonl(INADDR_ANY);
+	local.sin_port = htons(port);
+	
+	if (bind(sock, reinterpret_cast<sockaddr*>(&local), sizeof(local)) < 0) {
+		perror("bind");
+		close(sock);
+		sock = -1;
+		return;
+	}
+
 	running = true;
 	receiver_thread = std::thread(&NetworkChannel::receive_loop, this);
 }
@@ -43,10 +55,8 @@ NetworkChannel::NetworkChannel(const char *ip_addr, uint16_t port, bool enable_l
 NetworkChannel::~NetworkChannel() {
 	running = false;
 
-	if (sock >= 0) {
-		close(sock);
-		sock = -1;
-	}
+	shutdown(sock, SHUT_RDWR);
+	close(sock);
 
 	if (receiver_thread.joinable()) {
 		receiver_thread.join();
@@ -60,7 +70,7 @@ void NetworkChannel::send_bytes(const void *data, size_t len, const sockaddr_in 
 
 	const ssize_t sent = sendto(sock, data, len, 0, reinterpret_cast<const sockaddr *>(&target), sizeof(target));
 	if (sent < 0 || static_cast<size_t>(sent) != len) {
-		cout << format_log("UDP send failed", LogLevel::Warning, log_name) << endl;
+		cerr << format_log("UDP send failed", LogLevel::Warning, log_name) << endl;
 	}
 }
 
@@ -104,4 +114,5 @@ void NetworkChannel::receive_loop() {
 		}
 	}
 }
+
 } // namespace communication

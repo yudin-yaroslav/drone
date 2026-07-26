@@ -5,7 +5,7 @@ namespace communication {
 
 void TransportManager::handle_reply(const Packet &reply) {
 	if (std::find(id_queue.begin(), id_queue.end(), reply.header.id) != id_queue.end()) {
-		cout << format_log("Duplicate ID, dropping the packet", LogLevel::Debug, log_name) << endl;
+		cerr << format_log("Duplicate ID, dropping the packet", LogLevel::Debug, log_name) << endl;
 		return;
 	}
 
@@ -142,7 +142,7 @@ void TransportManager::handle_reply(const Packet &reply) {
 	}
 
 	default:
-		cout << format_log("Unknown reply packet type: " + std::to_string(reply.header.type), LogLevel::Warning, log_name)
+		cerr << format_log("Unknown reply packet type: " + std::to_string(reply.header.type), LogLevel::Warning, log_name)
 			 << endl;
 		break;
 	}
@@ -161,6 +161,7 @@ void TransportManager::transmit(const void *data, size_t len, PacketType packet_
 
 	Packet packet{};
 	packet.header = PacketHeader{static_cast<uint8_t>(packet_type), current_timestamp_ms()};
+	packet.header.id = next_packet_id.fetch_add(1, std::memory_order_relaxed);
 
 	std::memcpy(packet.payload.data(), data, len);
 
@@ -198,6 +199,7 @@ void TransportManager::transmit(std::string_view message) {
 
 		Packet packet{};
 		packet.header = PacketHeader{static_cast<uint8_t>(PacketType::text_fragment), current_timestamp_ms()};
+		packet.header.id = next_packet_id.fetch_add(1, std::memory_order_relaxed);
 
 		std::memcpy(packet.payload.data(), &frag, sizeof(frag));
 

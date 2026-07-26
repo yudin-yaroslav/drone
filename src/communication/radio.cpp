@@ -17,7 +17,7 @@ namespace communication {
 RadioChannel::RadioChannel(uint16_t ce_pin, uint16_t csn_pin, bool enabled, ExceptionChannel &exception_channel)
 	: ce_pin(ce_pin), csn_pin(csn_pin), enabled(enabled), exception_channel(exception_channel) {
 	if (!enabled) {
-		cout << format_log("Radio disabled by configuration", LogLevel::Info, log_name) << endl;
+		cout << format_log("Radio disabled by configuration", LogLevel::Debug, log_name) << endl;
 		return;
 	}
 

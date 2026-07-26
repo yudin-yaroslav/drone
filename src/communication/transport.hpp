@@ -65,6 +65,7 @@ class TransportManager {
 	std::deque<uint32_t> id_queue;
 
 	std::atomic<uint16_t> next_message_id{0};
+	std::atomic<uint16_t> next_packet_id{0};
 	ExceptionChannel &exception_channel;
 };
 

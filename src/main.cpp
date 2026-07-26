@@ -36,7 +36,7 @@ int main() {
 
 	// Communication
 	TransportManager transport_manager{exception_channel};
-	NetworkChannel network{"192.168.4.7", 5005, true};
+	NetworkChannel network{"192.168.4.7", 5005, false};
 	RadioChannel radio{25, 0, RPI_HARDWARE && RADIO_AVAILABLE, exception_channel};
 
 	TransportStreamBuf transport_stream(std::cout.rdbuf(), &transport_manager);
@@ -62,7 +62,8 @@ int main() {
 	ESCController esc_pid{&madgwick, &accel_gyro, &esc_manager, exception_channel};
 
 	transport_manager.add_transport_channel(&network);
-	transport_manager.add_transport_channel(&radio);
+	if (RADIO_AVAILABLE)
+		transport_manager.add_transport_channel(&radio);
 	transport_manager.set_pid_controller(&esc_pid);
 	transport_manager.set_esc_manager(&esc_manager);
 
@@ -135,8 +136,6 @@ int main() {
 				transport_manager.transmit(local_state.inner_PID_coeffs, PacketType::inner_PID_coeffs);
 
 				csv_telemetry_logger.log(local_state);
-
-				std::cerr << "wassup" << endl;
 			}
 
 			std::this_thread::sleep_for(milliseconds(1));

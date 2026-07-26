@@ -51,7 +51,7 @@ struct [[gnu::packed]] TextFragment {
 	uint16_t message_id;
 	uint8_t fragment;
 	uint8_t fragments;
-	char data[23];
+	char data[19];
 };
 
 } // namespace communication
