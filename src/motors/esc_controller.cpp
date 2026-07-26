@@ -81,7 +81,7 @@ void ESCController::apply_correction() {
 		}
 	}
 
-	// cout << "throttles[3] = " << throttles[3] << ", throttles[1] = " << throttles[1] << endl;
+	cout << "throttles[3] = " << throttles[3] << ", throttles[1] = " << throttles[1] << ", roll = " << madgwick->get_tilt().x() << endl;
 
 	constexpr double max_roll = M_PI / 2.0;
 
@@ -244,8 +244,32 @@ void ESCController::loop(std::stop_token st) {
 	}
 }
 
-double ESCController::throttle_to_thrust(double value) { return value; }
-double ESCController::thrust_to_throttle(double value) { return value; }
+double ESCController::throttle_to_thrust(double throttle) {
+    if (throttle <= 0.0) return 0.0;
+
+    // Thrust = a*throttle^2 + b*throttle + c
+    double thrust = (quadratic_a * throttle * throttle) + 
+                    (quadratic_b * throttle) + 
+                    quadratic_c;
+
+    return std::max(0.0, thrust);
+}
+
+double ESCController::thrust_to_throttle(double thrust) {
+    if (thrust <= 0.0) return 0.0;
+
+    // Throttle = (-b + sqrt(b^2 - 4a(c - thrust))) / (2a)
+    constexpr double b_sq_minus_4ac = (quadratic_b * quadratic_b) - (4.0 * quadratic_a * quadratic_c);
+    constexpr double two_a          = 2.0 * quadratic_a;
+    constexpr double four_a         = 4.0 * quadratic_a;
+
+    double discriminant = b_sq_minus_4ac + (four_a * thrust);
+    if (discriminant <= 0.0) return 0.0;
+
+    double throttle = (-quadratic_b + std::sqrt(discriminant)) / two_a;
+
+    return std::clamp(throttle, 0.0, 1.0);
+}
 
 Vec2 ESCController::update_tilt_pid(const Vec2 &tilt_error, double dt) {
 	tilt_integral += tilt_error * dt;

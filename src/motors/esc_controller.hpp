@@ -11,9 +11,9 @@ class ESCController {
   public:
 	static constexpr std::string_view log_name = "ESCController";
 
-	static constexpr double quadratic_a = 0.772179638;
-	static constexpr double quadratic_b = 0.218437398;
-	static constexpr double quadratic_c = -0.00489959;
+	static constexpr double quadratic_a = 0.606961;
+	static constexpr double quadratic_b = 0.393039;
+	static constexpr double quadratic_c = 0.0;
 
 	ESCController(filters::Madgwick *madgwick, telemetry::MPU6050 *gyro, ESCManager *esc_manager,
 				  ExceptionChannel &exception_channel)
@@ -66,9 +66,9 @@ class ESCController {
 	// TODO: send to ground control station on startup
 	//
 	// Outer loop: tilt controller
-	double tilt_K_p = 0.42;
-	double tilt_K_i = 0.01;
-	double tilt_K_d = 0.04;
+	double tilt_K_p = 0.320;
+	double tilt_K_i = 0.003;
+	double tilt_K_d = 0.06;
 
 	// NOTE: remove, old feature
 	// Inner loop: rate controller
@@ -76,7 +76,7 @@ class ESCController {
 	double rate_K_i = 0.0;
 	double rate_K_d = 0.0;
 
-	const Vec2 com_offset{0.0, -1.2};
+	const Vec2 com_offset{0.0, -0.8};
 	const double arm_length = 20.0;
 
 	Quat orient;
