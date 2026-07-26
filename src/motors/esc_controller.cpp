@@ -70,13 +70,23 @@ void ESCController::apply_correction() {
 
 	if (safe_mode) {
 		for (double &throttle : throttles) {
-			if (throttle > 0.5) {
+			if (throttle > 0.7) {
 				safe_forever = true;
 				break;
-			} else if (throttle > 0.3) {
-				throttle = 0.3;
+			} else if (throttle > 0.5) {
+				throttle = 0.5;
 			}
 		}
+	}
+
+	constexpr double max_roll = M_PI / 2.0;
+
+	double sinr_cosp = 2.0 * (orient.w() * orient.x() + orient.y() * orient.z());
+	double cosr_cosp = 1.0 - 2.0 * (orient.x() * orient.x() + orient.y() * orient.y());
+	double roll = std::atan2(sinr_cosp, cosr_cosp);
+	
+	if (std::abs(roll) > max_roll) {
+		safe_forever = true;
 	}
 
 	if (safe_forever) {

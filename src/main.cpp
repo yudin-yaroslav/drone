@@ -120,6 +120,7 @@ int main() {
 
 					local_state = state;
 				}
+				cerr << local_state.desired_tilt << endl;
 
 				transport_manager.transmit(local_state.altitude_barometer, PacketType::altitude_barometer);
 				transport_manager.transmit(local_state.angular_velocity_gyro, PacketType::angular_velocity_gyro);
