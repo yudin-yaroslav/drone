@@ -10,7 +10,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 find_package(Eigen3 REQUIRED)
 find_package(OpenCV REQUIRED)
 find_package(fmt REQUIRED)
-find_package(PiPCA9685 REQUIRED)
+find_package(PiPCA9685 REQUIRED CONFIG)
 
 find_path(RF24_INCLUDE_DIR 
     NAMES RF24.h

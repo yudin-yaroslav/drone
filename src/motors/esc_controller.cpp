@@ -81,8 +81,6 @@ void ESCController::apply_correction() {
 		}
 	}
 
-	cout << "throttles[3] = " << throttles[3] << ", throttles[1] = " << throttles[1] << ", roll = " << madgwick->get_tilt().x() << endl;
-
 	constexpr double max_roll = M_PI / 2.0;
 
 	double sinr_cosp = 2.0 * (orient.w() * orient.x() + orient.y() * orient.z());

@@ -76,7 +76,7 @@ class ESCController {
 	double rate_K_i = 0.0;
 	double rate_K_d = 0.0;
 
-	const Vec2 com_offset{0.0, -0.8};
+	const Vec2 com_offset{0.0, -1.7};
 	const double arm_length = 20.0;
 
 	Quat orient;
