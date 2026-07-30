@@ -51,9 +51,8 @@ int main() {
 	BMP180 barometer{RPI_HARDWARE, exception_channel};
 
 	// Actuators
-	PWMManager pwm_manager{RPI_HARDWARE};
-	ServoManager servo_manager{&pwm_manager, {8, 9}};
-	ESCManager esc_manager{&pwm_manager, {0, 1, 2, 3}};
+	// ServoManager servo_manager{&pwm_manager, {8, 9}};
+	ESCManager esc_manager{{0, 1, 2, 3}};
 
 	// Filters
 	Madgwick madgwick{0.01, 0.01, &accel_gyro, &magnetometer, exception_channel};

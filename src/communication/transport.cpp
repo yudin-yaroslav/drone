@@ -93,18 +93,18 @@ void TransportManager::handle_reply(const Packet &reply) {
 		int motor = read_payload<int>(reply);
 
 		if (motor == 17)
-			esc_manager->arm_all_async();
+			esc_manager->arm(true);
 		else if (0 <= motor && motor <= 3)
-			esc_manager->arm_async(motor);
+			esc_manager->arm(true, motor);
 		break;
 	}
 	case PacketType::esc_calibrate: {
 		int motor = read_payload<int>(reply);
 
 		if (motor == 17)
-			esc_manager->calibrate_all_async();
+			esc_manager->calibrate(true);
 		else if (0 <= motor && motor <= 3)
-			esc_manager->calibrate_async(motor);
+			esc_manager->calibrate(true, motor);
 		break;
 	}
 	case PacketType::esc_power_off: {

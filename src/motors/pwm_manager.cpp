@@ -5,15 +5,12 @@
 
 namespace motors {
 
-PWMManager::PWMManager(bool enabled) {
-	if (!enabled)
-		return;
-
+ServoManager::ServoManager(std::vector<int> channels) {
 	pca = new PiPCA9685::PCA9685();
 	pca->set_pwm_freq(50.0);
 }
 
-void PWMManager::set_pwm(int channel, double min_us, double max_us, double coeff) {
+void ServoManager::set_pwm(int channel, double min_us, double max_us, double coeff) {
 	if (pca == nullptr)
 		return;
 
@@ -29,16 +26,58 @@ void PWMManager::set_pwm(int channel, double min_us, double max_us, double coeff
 	pca->set_pwm(channel, 0, pulse_counts);
 }
 
-void PWMManager::set_pwm_off(int channel) {
+void ServoManager::disable_channel(int channel) {
 	if (pca == nullptr)
 		return;
 	pca->set_pwm(channel, 0, 0);
 }
 
+void ServoManager::set_angle(int channel_index, double angle) {
+	set_pwm(channels.at(channel_index), MIN_US, MAX_US, angle / RANGE_DEG);
+}
+
+ESCManager::ESCManager(std::vector<int> channels) : channels(std::move(channels)) {
+	for (auto channel : channels) {
+		std::ofstream export_file(PWM_CHIP + "/export");
+		if (export_file.is_open()) {
+			export_file << channel;
+			export_file.close();
+			std::this_thread::sleep_for(std::chrono::milliseconds(50));
+		} else {
+			cerr << format_log("Failed to open " + std::string(PWM_CHIP) + "/export: " + std::strerror(errno), LogLevel::Error,
+							   log_name)
+				 << endl;
+		}
+
+		std::string pwm_base = PWM_CHIP + "/pwm" + std::to_string(channel);
+		bool ok = true;
+		ok &= write_sysfs(pwm_base + "/enable", "0");
+		ok &= write_sysfs(pwm_base + "/polarity", "normal");
+		ok &= write_sysfs(pwm_base + "/period", std::to_string(PERIOD_NS));
+		ok &= write_sysfs(pwm_base + "/duty_cycle", std::to_string(MIN_NS));
+		ok &= write_sysfs(pwm_base + "/enable", "1");
+
+		if (!ok) {
+			std::cerr << format_log("Failed to initialize PWM channel " + std::to_string(channel), LogLevel::Error, log_name)
+					  << std::endl;
+		}
+
+		int fd = open((pwm_base + "/duty_cycle").c_str(), O_WRONLY);
+		if (fd < 0) {
+			std::cerr << format_log("Failed to open duty_cycle for channel " + std::to_string(channel) + ": " +
+										std::strerror(errno),
+									LogLevel::Error, log_name)
+					  << std::endl;
+		} else {
+			duty_fds[channel] = fd;
+		}
+	}
+}
+
 ESCManager::~ESCManager() {
 	for (int channel : channels) {
 		try {
-			pwm->set_pwm_off(channel);
+			disable_channel(channel);
 		} catch (...) {
 			cout << format_log("Failed to disable ESC on channel " + std::to_string(channel), LogLevel::Warning, log_name)
 				 << endl;
@@ -46,7 +85,42 @@ ESCManager::~ESCManager() {
 	}
 }
 
-void ESCManager::calibrate(int channel) {
+bool ESCManager::write_sysfs(const std::string &path, const std::string &value) {
+	std::ofstream file(path);
+	if (!file.is_open()) {
+		std::cerr << format_log("Failed to open: " + path + " (" + strerror(errno) + ")", LogLevel::Error, log_name) << endl;
+		return false;
+	}
+	file << value;
+	file.flush();
+	if (!file) {
+		std::cerr << format_log("Kernel rejected write '" + value + "' to " + path + " (" + strerror(errno) + ")",
+								LogLevel::Error, log_name)
+				  << endl;
+		return false;
+	}
+	file.close();
+	return true;
+}
+
+bool ESCManager::set_duty_ns(int channel, int duty_ns) {
+	auto it = duty_fds.find(channel);
+	if (it == duty_fds.end())
+		return false;
+
+	std::string value = std::to_string(duty_ns);
+
+	if (pwrite(it->second, value.c_str(), value.size(), 0) < 0) {
+		std::cerr << format_log("Failed to write duty_cycle for channel " + std::to_string(channel) + ": " + std::strerror(errno),
+								LogLevel::Error, log_name)
+				  << std::endl;
+		return false;
+	}
+
+	return true;
+}
+
+void ESCManager::calibrate_impl(int channel) {
 	cout << format_log("Starting calibration sequence", LogLevel::Info, log_name) << endl;
 
 	std::string input;
@@ -56,39 +130,22 @@ void ESCManager::calibrate(int channel) {
 	cout << format_log("Disconnect ESC power. Press Enter once the ESC is disconnected...", LogLevel::Info, log_name) << endl;
 	wait_for_confirmation();
 
-	cout << format_log(
-		"Connect ESC power NOW while throttle is MAX.\n"
-		"Wait until the ESCs finish their calibration tones, then press Enter.",
-		LogLevel::Info,
-		log_name
-	) << endl;
+	cout << format_log("Connect ESC power NOW while throttle is MAX.\n"
+					   "Wait until the ESCs finish their calibration tones, then press Enter.",
+					   LogLevel::Info, log_name)
+		 << endl;
 	wait_for_confirmation();
 
 	set_throttle(channel, 0.0);
-	
-	cout << format_log(
-		"Throttle set to MIN. Wait until startup is complete, then press Enter.",
-		LogLevel::Info,
-		log_name
-	) << endl;
+
+	cout << format_log("Throttle set to MIN. Wait until startup is complete, then press Enter.", LogLevel::Info, log_name)
+		 << endl;
 	wait_for_confirmation();
 
 	cout << format_log("Calibration complete.", LogLevel::Info, log_name) << endl;
 }
 
-void ESCManager::arm(int channel) {
-	std::string input_buffer;
-
-	cout << format_log("Starting arming sequence", LogLevel::Debug, log_name) << endl;
-
-	set_throttle(channel, 0.0);
-
-	std::this_thread::sleep_for(std::chrono::milliseconds(100));
-
-	cout << format_log("Arming complete.", LogLevel::Debug, log_name) << endl;
-}
-
-void ESCManager::calibrate_all() {
+void ESCManager::calibrate_all_impl() {
 	cout << format_log("Starting calibration sequence", LogLevel::Info, log_name) << endl;
 
 	std::string input;
@@ -98,27 +155,49 @@ void ESCManager::calibrate_all() {
 	cout << format_log("Disconnect ESC power. Press Enter once the ESC is disconnected...", LogLevel::Info, log_name) << endl;
 	wait_for_confirmation();
 
-	cout << format_log(
-		"Connect ESC power NOW while throttle is MAX.\n"
-		"Wait until the ESCs finish their calibration tones, then press Enter.",
-		LogLevel::Info,
-		log_name
-	) << endl;
+	cout << format_log("Connect ESC power NOW while throttle is MAX.\n"
+					   "Wait until the ESCs finish their calibration tones, then press Enter.",
+					   LogLevel::Info, log_name)
+		 << endl;
 	wait_for_confirmation();
 
 	set_throttle_all(0.0);
 
-	cout << format_log(
-		"Throttle set to MIN. Wait until startup is complete, then press Enter.",
-		LogLevel::Info,
-		log_name
-	) << endl;
+	cout << format_log("Throttle set to MIN. Wait until startup is complete, then press Enter.", LogLevel::Info, log_name)
+		 << endl;
 	wait_for_confirmation();
 
 	cout << format_log("Calibration complete.", LogLevel::Info, log_name) << endl;
 }
 
-void ESCManager::arm_all() {
+void ESCManager::calibrate(bool async, std::optional<int> channel) {
+	auto task = [this, channel] {
+		if (channel) {
+			calibrate_impl(*channel);
+		} else {
+			calibrate_all_impl();
+		}
+	};
+
+	if (async)
+		std::thread(std::move(task)).detach();
+	else
+		task();
+}
+
+void ESCManager::arm_impl(int channel) {
+	std::string input_buffer;
+
+	cout << format_log("Starting arming sequence", LogLevel::Debug, log_name) << endl;
+
+	set_throttle(channel, 0.0);
+
+	std::this_thread::sleep_for(std::chrono::milliseconds(100));
+
+	cout << format_log("Arming complete.", LogLevel::Debug, log_name) << endl;
+}
+
+void ESCManager::arm_all_impl() {
 	std::string input_buffer;
 
 	cout << format_log("Starting arming sequence", LogLevel::Debug, log_name) << endl;
@@ -128,6 +207,85 @@ void ESCManager::arm_all() {
 	std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
 	cout << format_log("Arming complete.", LogLevel::Debug, log_name) << endl;
+}
+
+void ESCManager::arm(bool async, std::optional<int> channel) {
+	auto task = [this, channel] {
+		if (channel) {
+			arm_impl(*channel);
+		} else {
+			arm_all_impl();
+		}
+	};
+
+	if (async)
+		std::thread(std::move(task)).detach();
+	else
+		task();
+}
+
+void ESCManager::test_esc(double max_throttle) {
+	max_throttle = std::clamp(max_throttle, 0.0, 1.0);
+
+	for (double throttle = 0.0; throttle <= max_throttle + 1e-9; throttle += 0.1) {
+		set_throttle_all(throttle);
+		std::cout << "Throttle: " << throttle << '\n';
+		std::this_thread::sleep_for(std::chrono::seconds(2));
+	}
+
+	set_throttle_all(0.0);
+}
+
+void ESCManager::disable_channel(int channel) {
+	if (duty_fds[channel] >= 0) {
+		set_duty_ns(duty_fds[channel], MIN_NS);
+		std::this_thread::sleep_for(std::chrono::milliseconds(200));
+		close(duty_fds[channel]);
+		duty_fds[channel] = -1;
+	}
+	std::string pwm_base = PWM_CHIP + "/pwm" + std::to_string(channel);
+	write_sysfs(pwm_base + "/enable", "0");
+}
+
+void ESCManager::set_pwm(int channel, double pulse_width_ns) {
+	pulse_width_ns = std::clamp(pulse_width_ns, MIN_NS, MAX_NS);
+	const int duty_ns = static_cast<int>(std::lround(pulse_width_ns));
+
+	if (!set_duty_ns(channel, duty_ns)) {
+		std::cerr << format_log("Failed to set PWM duty cycle for channel " + std::to_string(channel)) << '\n';
+	}
+}
+
+void ESCManager::confirm_operation() {
+	{
+		std::lock_guard<std::mutex> lock(confirm_mutex);
+		confirmed = true;
+	}
+	confirm_cv.notify_all();
+}
+
+void ESCManager::revoke_operation() {
+	std::lock_guard<std::mutex> lock(confirm_mutex);
+	confirmed = false;
+}
+
+void ESCManager::wait_for_confirmation() {
+	std::unique_lock<std::mutex> lock(confirm_mutex);
+	confirm_cv.wait(lock, [this] { return confirmed; });
+	confirmed = false;
+}
+
+void ESCManager::set_throttle(int channel, double throttle) {
+	throttle = std::clamp(throttle, 0.0, 1.0);
+
+	double pulse_ns = MIN_NS + throttle * (MAX_NS - MIN_NS);
+	set_pwm(channel, pulse_ns);
+}
+
+void ESCManager::set_throttle_all(double throttle) {
+	for (int channel : channels) {
+		set_throttle(channel, throttle);
+	}
 }
 
 } // namespace motors
