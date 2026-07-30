@@ -37,10 +37,20 @@ void ServoManager::set_angle(int channel_index, double angle) {
 }
 
 ESCManager::ESCManager(std::vector<int> channels) : channels(std::move(channels)) {
-	for (auto channel : channels) {
+	logical_to_hw = {
+		{0, 2}, // Program Ch 0 -> PWM0_CHAN2 (GPIO 18)
+		{1, 0}, // Program Ch 1 -> PWM0_CHAN0 (GPIO 12)
+		{2, 3}, // Program Ch 2 -> PWM0_CHAN3 (GPIO 19)
+		{3, 1}  // Program Ch 3 -> PWM0_CHAN1 (GPIO 13)
+	};
+
+	for (auto logical_channel : this->channels) {
+		if (logical_to_hw.find(logical_channel) == logical_to_hw.end()) continue;
+		int hw_channel = logical_to_hw[logical_channel];
+
 		std::ofstream export_file(PWM_CHIP + "/export");
 		if (export_file.is_open()) {
-			export_file << channel;
+			export_file << hw_channel;
 			export_file.close();
 			std::this_thread::sleep_for(std::chrono::milliseconds(50));
 		} else {
@@ -49,48 +59,55 @@ ESCManager::ESCManager(std::vector<int> channels) : channels(std::move(channels)
 				 << endl;
 		}
 
-		std::string pwm_base = PWM_CHIP + "/pwm" + std::to_string(channel);
 		bool ok = true;
-		ok &= write_sysfs(pwm_base + "/enable", "0");
-		ok &= write_sysfs(pwm_base + "/polarity", "normal");
-		ok &= write_sysfs(pwm_base + "/period", std::to_string(PERIOD_NS));
-		ok &= write_sysfs(pwm_base + "/duty_cycle", std::to_string(MIN_NS));
-		ok &= write_sysfs(pwm_base + "/enable", "1");
+		ok &= write_sysfs(logical_channel, "enable", "0");
+		ok &= write_sysfs(logical_channel, "polarity", "normal");
+		ok &= write_sysfs(logical_channel, "period", std::to_string(static_cast<uint64_t>(PERIOD_NS)));
+		ok &= write_sysfs(logical_channel, "duty_cycle", std::to_string(static_cast<uint64_t>(MIN_NS)));
+		ok &= write_sysfs(logical_channel, "enable", "1");
 
 		if (!ok) {
-			std::cerr << format_log("Failed to initialize PWM channel " + std::to_string(channel), LogLevel::Error, log_name)
+			std::cerr << format_log("Failed to initialize PWM channel " + std::to_string(logical_channel), LogLevel::Error, log_name)
 					  << std::endl;
 		}
 
+		std::string pwm_base = PWM_CHIP + "/pwm" + std::to_string(hw_channel);
 		int fd = open((pwm_base + "/duty_cycle").c_str(), O_WRONLY);
 		if (fd < 0) {
-			std::cerr << format_log("Failed to open duty_cycle for channel " + std::to_string(channel) + ": " +
+			std::cerr << format_log("Failed to open duty_cycle for channel " + std::to_string(logical_channel) + ": " +
 										std::strerror(errno),
 									LogLevel::Error, log_name)
 					  << std::endl;
 		} else {
-			duty_fds[channel] = fd;
+			duty_fds[logical_channel] = fd;
 		}
 	}
 }
 
 ESCManager::~ESCManager() {
-	for (int channel : channels) {
+for (int logical_channel : channels) {
+		if (logical_to_hw.find(logical_channel) == logical_to_hw.end()) continue;
 		try {
-			disable_channel(channel);
+			disable_channel(logical_channel);
 		} catch (...) {
-			cout << format_log("Failed to disable ESC on channel " + std::to_string(channel), LogLevel::Warning, log_name)
+			cout << format_log("Failed to disable ESC on channel " + std::to_string(logical_channel), LogLevel::Warning, log_name)
 				 << endl;
 		}
 	}
 }
 
-bool ESCManager::write_sysfs(const std::string &path, const std::string &value) {
+bool ESCManager::write_sysfs(int logical_channel, const std::string &property, const std::string &value) {
+	if (logical_to_hw.find(logical_channel) == logical_to_hw.end()) return false;
+	
+	int hw_channel = logical_to_hw[logical_channel];
+	std::string path = PWM_CHIP + "/pwm" + std::to_string(hw_channel) + "/" + property;
+
 	std::ofstream file(path);
 	if (!file.is_open()) {
 		std::cerr << format_log("Failed to open: " + path + " (" + strerror(errno) + ")", LogLevel::Error, log_name) << endl;
 		return false;
 	}
+
 	file << value;
 	file.flush();
 	if (!file) {
@@ -100,18 +117,32 @@ bool ESCManager::write_sysfs(const std::string &path, const std::string &value) 
 		return false;
 	}
 	file.close();
+
 	return true;
 }
 
-bool ESCManager::set_duty_ns(int channel, int duty_ns) {
-	auto it = duty_fds.find(channel);
-	if (it == duty_fds.end())
-		return false;
+bool ESCManager::set_duty_ns(int logical_channel, int duty_ns) {
+	if (logical_to_hw.find(logical_channel) == logical_to_hw.end()) {
+        std::cerr << format_log("logical_channel " + std::to_string(logical_channel) + " not found in logical_to_hw map", LogLevel::Error, log_name) << std::endl;
+        return false;
+    }
 
-	std::string value = std::to_string(duty_ns);
+    auto it = duty_fds.find(logical_channel);
+    if (it == duty_fds.end()) {
+        std::cerr << format_log(" logical_channel " + std::to_string(logical_channel) + " not found in duty_fds map", LogLevel::Error, log_name) << std::endl;
+        return false;
+    }
+
+    int fd = it->second;
+    if (fd < 0) {
+        std::cerr << format_log("File descriptor for channel " + std::to_string(logical_channel) + " is invalid (fd = " + std::to_string(fd) + ")", LogLevel::Error, log_name) << std::endl;
+        return false;
+    }
+
+	std::string value = std::to_string(static_cast<uint64_t>(duty_ns));
 
 	if (pwrite(it->second, value.c_str(), value.size(), 0) < 0) {
-		std::cerr << format_log("Failed to write duty_cycle for channel " + std::to_string(channel) + ": " + std::strerror(errno),
+		std::cerr << format_log("Failed to write duty_cycle for channel " + std::to_string(logical_channel) + ": " + std::strerror(errno),
 								LogLevel::Error, log_name)
 				  << std::endl;
 		return false;
@@ -170,10 +201,10 @@ void ESCManager::calibrate_all_impl() {
 	cout << format_log("Calibration complete.", LogLevel::Info, log_name) << endl;
 }
 
-void ESCManager::calibrate(bool async, std::optional<int> channel) {
-	auto task = [this, channel] {
-		if (channel) {
-			calibrate_impl(*channel);
+void ESCManager::calibrate(bool async, std::optional<int> logical_channel) {
+	auto task = [this, logical_channel] {
+		if (logical_channel) {
+			calibrate_impl(*logical_channel);
 		} else {
 			calibrate_all_impl();
 		}
@@ -209,10 +240,10 @@ void ESCManager::arm_all_impl() {
 	cout << format_log("Arming complete.", LogLevel::Debug, log_name) << endl;
 }
 
-void ESCManager::arm(bool async, std::optional<int> channel) {
-	auto task = [this, channel] {
-		if (channel) {
-			arm_impl(*channel);
+void ESCManager::arm(bool async, std::optional<int> logical_channel) {
+	auto task = [this, logical_channel] {
+		if (logical_channel) {
+			arm_impl(*logical_channel);
 		} else {
 			arm_all_impl();
 		}
@@ -236,15 +267,22 @@ void ESCManager::test_esc(double max_throttle) {
 	set_throttle_all(0.0);
 }
 
-void ESCManager::disable_channel(int channel) {
-	if (duty_fds[channel] >= 0) {
-		set_duty_ns(duty_fds[channel], MIN_NS);
+void ESCManager::disable_channel(int logical_channel) {
+	if (logical_to_hw.find(logical_channel) == logical_to_hw.end()) return;
+
+	auto it = duty_fds.find(logical_channel);
+	if (it != duty_fds.end() && it->second >= 0) {
+		int fd = it->second;
+
+		set_duty_ns(logical_channel, MIN_NS);
+
 		std::this_thread::sleep_for(std::chrono::milliseconds(200));
-		close(duty_fds[channel]);
-		duty_fds[channel] = -1;
+
+		close(fd);
+		it->second = -1;
 	}
-	std::string pwm_base = PWM_CHIP + "/pwm" + std::to_string(channel);
-	write_sysfs(pwm_base + "/enable", "0");
+
+	write_sysfs(logical_channel, "enable", "0");
 }
 
 void ESCManager::set_pwm(int channel, double pulse_width_ns) {

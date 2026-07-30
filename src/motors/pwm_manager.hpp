@@ -5,6 +5,7 @@
 #include "utils.hpp"
 #include <PiPCA9685/PCA9685.h>
 #include <condition_variable>
+#include <map>
 
 namespace motors {
 
@@ -49,12 +50,12 @@ class ESCManager {
 	ESCManager(std::vector<int> channels);
 	~ESCManager();
 
-	void set_throttle(int channel_index, double coeff);
+	void set_throttle(int logical_channel, double coeff);
 	void set_throttle_all(double coeff);
-	void disable_channel(int channel_index);
+	void disable_channel(int logical_channel);
 
-	void calibrate(bool async, std::optional<int> channel = std::nullopt);
-	void arm(bool async, std::optional<int> channel = std::nullopt);
+	void calibrate(bool async, std::optional<int> logical_channel = std::nullopt);
+	void arm(bool async, std::optional<int> logical_channel = std::nullopt);
 
 	void test_esc(double max_throttle);
 
@@ -63,10 +64,10 @@ class ESCManager {
 	void wait_for_confirmation();
 
   private:
-	void set_pwm(int channel, double pulse_width_us);
+	void set_pwm(int logical_channel, double pulse_width_us);
 
-	bool set_duty_ns(int channel, int duty_ns);
-	bool write_sysfs(const std::string &path, const std::string &value);
+	bool set_duty_ns(int logical_channel, int duty_ns);
+	bool write_sysfs(int logical_channel, const std::string &path, const std::string &value);
 
 	void arm_impl(int channel_index);
 	void arm_all_impl();
@@ -75,6 +76,7 @@ class ESCManager {
 
 	std::vector<int> channels;
 	std::unordered_map<int, int> duty_fds;
+	std::map<int, int> logical_to_hw;
 
 	std::mutex confirm_mutex;
 	std::condition_variable confirm_cv;

@@ -66,9 +66,9 @@ class ESCController {
 	// TODO: send to ground control station on startup
 	//
 	// Outer loop: tilt controller
-	double tilt_K_p = 0.320;
-	double tilt_K_i = 0.003;
-	double tilt_K_d = 0.06;
+	double tilt_K_p = 0.330;
+	double tilt_K_i = 0.04;
+	double tilt_K_d = 0.08;
 
 	// NOTE: remove, old feature
 	// Inner loop: rate controller
@@ -76,12 +76,12 @@ class ESCController {
 	double rate_K_i = 0.0;
 	double rate_K_d = 0.0;
 
-	const Vec2 com_offset{0.0, -1.7};
+	const Vec2 com_offset{0.0, -1.3};
 	const double arm_length = 20.0;
 
 	Quat orient;
 
-	Vec2 desired_tilt{Vec2::Zero()};
+	Vec2 desired_tilt{-0.05, 0.0};
 	Vec2 desired_rate{Vec2::Zero()};
 	Vec2 correction{Vec2::Zero()};
 
@@ -94,7 +94,7 @@ class ESCController {
 	Vec2 rate_integral{Vec2::Zero()};
 	Vec2 rate_prev_error{Vec2::Zero()};
 
-	const double tilt_integral_limit = 0.5;
+	const double tilt_integral_limit = 1.0;
 	const double rate_integral_limit = 0.5;
 	const double max_desired_rate = 3.0;
 
