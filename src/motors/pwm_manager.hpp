@@ -76,7 +76,12 @@ class ESCManager {
 
 	std::vector<int> channels;
 	std::unordered_map<int, int> duty_fds;
-	std::map<int, int> logical_to_hw;
+	const std::unordered_map<int, std::string> logical_to_pwm_base = {
+		{0, "/sys/class/pwm/pwmchip2/pwm0"}, // GPIO19
+		{1, "/sys/class/pwm/pwmchip3/pwm0"}, // GPIO18
+		{2, "/sys/class/pwm/pwmchip4/pwm0"}, // GPIO13
+		{3, "/sys/class/pwm/pwmchip1/pwm0"}, // GPIO25
+	};
 
 	std::mutex confirm_mutex;
 	std::condition_variable confirm_cv;

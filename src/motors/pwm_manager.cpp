@@ -37,26 +37,21 @@ void ServoManager::set_angle(int channel_index, double angle) {
 }
 
 ESCManager::ESCManager(std::vector<int> channels) : channels(std::move(channels)) {
-	logical_to_hw = {
-		{0, 2}, // Program Ch 0 -> PWM0_CHAN2 (GPIO 18)
-		{1, 0}, // Program Ch 1 -> PWM0_CHAN0 (GPIO 12)
-		{2, 3}, // Program Ch 2 -> PWM0_CHAN3 (GPIO 19)
-		{3, 1}  // Program Ch 3 -> PWM0_CHAN1 (GPIO 13)
-	};
-
 	for (auto logical_channel : this->channels) {
-		if (logical_to_hw.find(logical_channel) == logical_to_hw.end()) continue;
-		int hw_channel = logical_to_hw[logical_channel];
+		auto it = logical_to_pwm_base.find(logical_channel);
+		if (it == logical_to_pwm_base.end()) continue;
 
-		std::ofstream export_file(PWM_CHIP + "/export");
-		if (export_file.is_open()) {
-			export_file << hw_channel;
+		const std::string& pwm_base = it->second;
+
+		if (access(pwm_base.c_str(), F_OK) != 0) {
+			std::ofstream export_file(pwm_base.substr(0, pwm_base.find_last_of('/')) + "/export");
+			if (!export_file.is_open()) {
+				std::cerr << format_log("Failed to open export for " + pwm_base, LogLevel::Error, log_name) << std::endl;
+				continue;
+			}
+			export_file << 0;
 			export_file.close();
 			std::this_thread::sleep_for(std::chrono::milliseconds(50));
-		} else {
-			cerr << format_log("Failed to open " + std::string(PWM_CHIP) + "/export: " + std::strerror(errno), LogLevel::Error,
-							   log_name)
-				 << endl;
 		}
 
 		bool ok = true;
@@ -71,7 +66,6 @@ ESCManager::ESCManager(std::vector<int> channels) : channels(std::move(channels)
 					  << std::endl;
 		}
 
-		std::string pwm_base = PWM_CHIP + "/pwm" + std::to_string(hw_channel);
 		int fd = open((pwm_base + "/duty_cycle").c_str(), O_WRONLY);
 		if (fd < 0) {
 			std::cerr << format_log("Failed to open duty_cycle for channel " + std::to_string(logical_channel) + ": " +
@@ -85,66 +79,62 @@ ESCManager::ESCManager(std::vector<int> channels) : channels(std::move(channels)
 }
 
 ESCManager::~ESCManager() {
-for (int logical_channel : channels) {
-		if (logical_to_hw.find(logical_channel) == logical_to_hw.end()) continue;
+	for (int logical_channel : channels) {
+		if (logical_to_pwm_base.find(logical_channel) == logical_to_pwm_base.end())
+			continue;
+
 		try {
 			disable_channel(logical_channel);
 		} catch (...) {
-			cout << format_log("Failed to disable ESC on channel " + std::to_string(logical_channel), LogLevel::Warning, log_name)
-				 << endl;
+			std::cout << format_log(
+				"Failed to disable ESC on channel " + std::to_string(logical_channel),
+				LogLevel::Warning,
+				log_name
+			) << std::endl;
 		}
 	}
 }
 
-bool ESCManager::write_sysfs(int logical_channel, const std::string &property, const std::string &value) {
-	if (logical_to_hw.find(logical_channel) == logical_to_hw.end()) return false;
-	
-	int hw_channel = logical_to_hw[logical_channel];
-	std::string path = PWM_CHIP + "/pwm" + std::to_string(hw_channel) + "/" + property;
+bool ESCManager::write_sysfs(int logical_channel, const std::string& property, const std::string& value) {
+	auto it = logical_to_pwm_base.find(logical_channel);
+	if (it == logical_to_pwm_base.end()) return false;
+
+	std::string path = it->second + "/" + property;
 
 	std::ofstream file(path);
 	if (!file.is_open()) {
-		std::cerr << format_log("Failed to open: " + path + " (" + strerror(errno) + ")", LogLevel::Error, log_name) << endl;
+		std::cerr << format_log("Failed to open: " + path + " (" + strerror(errno) + ")", LogLevel::Error, log_name) << std::endl;
 		return false;
 	}
 
 	file << value;
 	file.flush();
 	if (!file) {
-		std::cerr << format_log("Kernel rejected write '" + value + "' to " + path + " (" + strerror(errno) + ")",
-								LogLevel::Error, log_name)
-				  << endl;
+		std::cerr << format_log("Kernel rejected write '" + value + "' to " + path + " (" + strerror(errno) + ")", LogLevel::Error, log_name) << std::endl;
 		return false;
 	}
-	file.close();
 
 	return true;
 }
 
 bool ESCManager::set_duty_ns(int logical_channel, int duty_ns) {
-	if (logical_to_hw.find(logical_channel) == logical_to_hw.end()) {
-        std::cerr << format_log("logical_channel " + std::to_string(logical_channel) + " not found in logical_to_hw map", LogLevel::Error, log_name) << std::endl;
-        return false;
-    }
-
-    auto it = duty_fds.find(logical_channel);
-    if (it == duty_fds.end()) {
-        std::cerr << format_log(" logical_channel " + std::to_string(logical_channel) + " not found in duty_fds map", LogLevel::Error, log_name) << std::endl;
-        return false;
-    }
-
-    int fd = it->second;
-    if (fd < 0) {
-        std::cerr << format_log("File descriptor for channel " + std::to_string(logical_channel) + " is invalid (fd = " + std::to_string(fd) + ")", LogLevel::Error, log_name) << std::endl;
-        return false;
-    }
+	auto it = duty_fds.find(logical_channel);
+	if (it == duty_fds.end() || it->second < 0) {
+		std::cerr << format_log("Invalid duty fd for channel " + std::to_string(logical_channel), LogLevel::Error, log_name) << std::endl;
+		return false;
+	}
 
 	std::string value = std::to_string(static_cast<uint64_t>(duty_ns));
 
-	if (pwrite(it->second, value.c_str(), value.size(), 0) < 0) {
+	if (lseek(it->second, 0, SEEK_SET) < 0) {
+		std::cerr << format_log("lseek failed for channel " + std::to_string(logical_channel) + ": " + std::strerror(errno), LogLevel::Error, log_name) << std::endl;
+		return false;
+	}
+
+	ssize_t n = write(it->second, value.c_str(), value.size());
+	if (n < 0) {
 		std::cerr << format_log("Failed to write duty_cycle for channel " + std::to_string(logical_channel) + ": " + std::strerror(errno),
-								LogLevel::Error, log_name)
-				  << std::endl;
+								LogLevel::Error, log_name) << std::endl;
 		return false;
 	}
 
@@ -266,19 +256,17 @@ void ESCManager::test_esc(double max_throttle) {
 
 	set_throttle_all(0.0);
 }
-
 void ESCManager::disable_channel(int logical_channel) {
-	if (logical_to_hw.find(logical_channel) == logical_to_hw.end()) return;
+	if (logical_to_pwm_base.find(logical_channel) == logical_to_pwm_base.end())
+		return;
 
 	auto it = duty_fds.find(logical_channel);
 	if (it != duty_fds.end() && it->second >= 0) {
-		int fd = it->second;
-
 		set_duty_ns(logical_channel, MIN_NS);
 
 		std::this_thread::sleep_for(std::chrono::milliseconds(200));
 
-		close(fd);
+		close(it->second);
 		it->second = -1;
 	}
 

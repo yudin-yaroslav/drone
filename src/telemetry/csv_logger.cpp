@@ -13,9 +13,7 @@ void CsvLogger::write_header() {
 		<< "motor_0,motor_1,motor_2,motor_3,"
 		<< "base_throttle,"
 		<< "desired_tilt_x,desired_tilt_y,"
-		<< "desired_rate_x,desired_rate_y,"
-		<< "outer_P,outer_I,outer_D,"
-		<< "inner_P,inner_I,inner_D\n";
+		<< "outer_P,outer_I,outer_D\n";
 }
 
 void CsvLogger::write_sample(const Sample &s) {
@@ -28,9 +26,8 @@ void CsvLogger::write_sample(const Sample &s) {
 		<< st.acceleration_accel.z() << ',' << st.flux.x() << ',' << st.flux.y() << ',' << st.flux.z() << ',' << st.temperature
 		<< ',' << st.pressure << ',' << st.motor_throttles[0] << ',' << st.motor_throttles[1] << ',' << st.motor_throttles[2]
 		<< ',' << st.motor_throttles[3] << ',' << st.base_throttle << ',' << st.desired_tilt.x() << ',' << st.desired_tilt.y()
-		<< ',' << st.desired_rate.x() << ',' << st.desired_rate.y() << ',' << st.outer_PID_coeffs[0] << ','
-		<< st.outer_PID_coeffs[1] << ',' << st.outer_PID_coeffs[2] << ',' << st.inner_PID_coeffs[0] << ','
-		<< st.inner_PID_coeffs[1] << ',' << st.inner_PID_coeffs[2] << '\n';
+		<< ',' << st.outer_PID_coeffs[0] << ','
+		<< st.outer_PID_coeffs[1] << ',' << st.outer_PID_coeffs[2] << '\n';
 }
 
 void CsvLogger::loop(std::stop_token st) {

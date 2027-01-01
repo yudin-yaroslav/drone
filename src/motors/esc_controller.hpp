@@ -76,12 +76,12 @@ class ESCController {
 	double rate_K_i = 0.0;
 	double rate_K_d = 0.0;
 
-	const Vec2 com_offset{0.0, -1.3};
+	const Vec2 com_offset{-1.2, -1.3};
 	const double arm_length = 20.0;
 
 	Quat orient;
 
-	Vec2 desired_tilt{-0.05, 0.0};
+	Vec2 desired_tilt{-0.045, 0.045};
 	Vec2 desired_rate{Vec2::Zero()};
 	Vec2 correction{Vec2::Zero()};
 
@@ -99,7 +99,7 @@ class ESCController {
 	const double max_desired_rate = 3.0;
 
 	std::atomic<bool> halted{true};
-	std::atomic<bool> safe_mode{true};
+	std::atomic<bool> safe_mode{false};
 	mutable std::mutex data_mutex;
 
 	std::jthread worker;

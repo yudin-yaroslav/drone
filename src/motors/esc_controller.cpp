@@ -276,27 +276,19 @@ Vec2 ESCController::update_tilt_pid(const Vec2 &tilt_error, double dt) {
 	}
 
 	auto update_axis = [&](double error, double prev_error, double &integral) -> double {
-		double derivative = (error - prev_error) / dt;
+		const double derivative = (error - prev_error) / dt;
 
-		double p = tilt_K_p * error;
-		double i = tilt_K_i * integral;
-		double d = tilt_K_d * derivative;
+		integral += error * dt;
+		integral = std::clamp(integral, -tilt_integral_limit, tilt_integral_limit);
 
-		double pid_unsat = p + i + d;
-		double total_unsat = base_throttle + pid_unsat;
-		double total_sat = std::clamp(total_unsat, 0.0, 1.0);
+		const double p = tilt_K_p * error;
+		const double i = tilt_K_i * integral;
+		const double d = tilt_K_d * derivative;
 
-		bool saturating_high = (total_unsat >= 1.0) && (error > 0.0);
-		bool saturating_low = (total_unsat <= 0.0) && (error < 0.0);
+		double output = p + i + d;
 
-		if (!saturating_high && !saturating_low) {
-			integral += error * dt;
-			integral = std::clamp(integral, -tilt_integral_limit, tilt_integral_limit);
-		}
+		output = std::clamp(output, -0.25, 0.25);
 
-		double output = tilt_K_p * error + tilt_K_i * integral + tilt_K_d * derivative;
-
-		(void)total_sat;
 		return output;
 	};
 
@@ -306,7 +298,6 @@ Vec2 ESCController::update_tilt_pid(const Vec2 &tilt_error, double dt) {
 
 	tilt_prev_error = tilt_error;
 
-	cout << tilt_integral << endl;
 	return output;
 }
 
