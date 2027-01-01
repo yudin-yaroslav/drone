@@ -10,39 +10,36 @@ namespace sensors {
 
 AK09911C::AK09911C(bool enabled, ExceptionChannel &exception_channel)
 	: exception_channel(exception_channel), mock_data(!enabled) {
-	if (mock_data) {
-		worker = std::jthread(&AK09911C::loop, this);
-		return;
+	if (!mock_data) {
+		f_dev = open("/dev/i2c-1", O_RDWR);
+		if (f_dev < 0) {
+			throw std::runtime_error(format_log("Cannot open I2C bus", LogLevel::Error, log_name));
+		}
+
+		if (ioctl(f_dev, I2C_SLAVE, addr) < 0) {
+			throw std::runtime_error(format_log("Address not found on I2C bus", LogLevel::Error, log_name));
+		}
+
+		int wia1_read = i2c_smbus_read_byte_data(f_dev, wia1);
+		int wia2_read = i2c_smbus_read_byte_data(f_dev, wia2);
+
+		if (wia1_read < 0 || wia2_read < 0) {
+			throw std::runtime_error(format_log("Failed to communicate with AK09911C", LogLevel::Error, log_name));
+		}
+
+		if (static_cast<std::uint8_t>(wia1_read) != wia1_value || static_cast<std::uint8_t>(wia2_read) != wia2_value) {
+			throw std::runtime_error(format_log("Unexpected WHO_AM_I value", LogLevel::Error, log_name));
+		}
+
+		i2c_smbus_write_byte_data(f_dev, cntl2, mode_cont_100hz);
+
+		read_calib();
+		if (!A_flux.isZero(0)) {
+			calibrated = true;
+		}
 	}
 
-	f_dev = open("/dev/i2c-1", O_RDWR);
-	if (f_dev < 0) {
-		throw std::runtime_error(format_log("Cannot open I2C bus", LogLevel::Error, log_name));
-	}
-
-	if (ioctl(f_dev, I2C_SLAVE, addr) < 0) {
-		throw std::runtime_error(format_log("Address not found on I2C bus", LogLevel::Error, log_name));
-	}
-
-	int wia1_read = i2c_smbus_read_byte_data(f_dev, wia1);
-	int wia2_read = i2c_smbus_read_byte_data(f_dev, wia2);
-
-	if (wia1_read < 0 || wia2_read < 0) {
-		throw std::runtime_error(format_log("Failed to communicate with AK09911C", LogLevel::Error, log_name));
-	}
-
-	if (static_cast<std::uint8_t>(wia1_read) != wia1_value || static_cast<std::uint8_t>(wia2_read) != wia2_value) {
-		throw std::runtime_error(format_log("Unexpected WHO_AM_I value", LogLevel::Error, log_name));
-	}
-
-	i2c_smbus_write_byte_data(f_dev, cntl2, mode_cont_100hz);
-
-	read_calib();
-	if (!A_flux.isZero(0)) {
-		calibrated = true;
-	}
-
-	worker = std::jthread(&AK09911C::loop, this);
+	worker = std::jthread([this](std::stop_token st) { loop(st); });
 }
 
 AK09911C::~AK09911C() {

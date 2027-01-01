@@ -8,8 +8,8 @@
 #include "network.hpp"
 #include "pwm_manager.hpp"
 #include "radio.hpp"
-#include "state.hpp"
 #include "transport.hpp"
+#include "utils.hpp"
 #include <csignal>
 
 using namespace std;
@@ -42,7 +42,7 @@ int main() {
 	TransportStreamBuf transport_stream(std::cout.rdbuf(), &transport_manager);
 	std::cout.rdbuf(&transport_stream);
 
-	CsvLogger csv_sensors_logger{"sensors_"};
+	misc::CsvLogger csv_sensors_logger{"sensors_"};
 
 	// Sensors
 	MPU6050 accel_gyro{RPI_HARDWARE, exception_channel};

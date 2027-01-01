@@ -20,7 +20,7 @@ Madgwick::Madgwick(double beta_accel, double beta_mag, sensors::MPU6050 *accel_g
 				   ExceptionChannel &exception_channel)
 	: beta_accel(beta_accel), beta_mag(beta_mag), accel_gyro(accel_gyro), magnetometer(magnetometer),
 	  exception_channel(exception_channel) {
-	worker = std::jthread(&Madgwick::loop, this);
+	worker = std::jthread([this](std::stop_token st) { loop(st); });
 }
 
 Eigen::Matrix<double, 3, 1> Madgwick::calc_func_accel(const Quat &q, const Vec3 &a) {
@@ -113,7 +113,7 @@ void Madgwick::initialize_orientation() {
 	R.col(1) = west;
 	R.col(2) = up;
 
-	Quat q(R.transpose()); 
+	Quat q(R.transpose());
 
 	{
 		std::lock_guard lock(data_mutex);
@@ -150,7 +150,6 @@ void Madgwick::loop(std::stop_token st) {
 				continue;
 			}
 
-
 			Vec3 accel = accel_gyro->get_accel(); // a
 			Vec3 gyro = accel_gyro->get_gyro();	  // w
 
@@ -170,15 +169,15 @@ void Madgwick::loop(std::stop_token st) {
 			Eigen::Vector4d grad_a = Jacobian_a.transpose() * func_a;
 			Eigen::Vector4d grad_a_xyzw(grad_a(1), grad_a(2), grad_a(3), grad_a(0));
 			double grad_a_norm = grad_a_xyzw.norm();
-			
+
 			if (grad_a_norm > 1e-6) {
-			    if (grad_a_norm < 0.05) {
-			        grad_a_xyzw = grad_a_xyzw * (1.0 / 0.05); 
-			    } else {
-			        grad_a_xyzw.normalize();
-			    }
+				if (grad_a_norm < 0.05) {
+					grad_a_xyzw = grad_a_xyzw * (1.0 / 0.05);
+				} else {
+					grad_a_xyzw.normalize();
+				}
 			} else {
-			    grad_a_xyzw.setZero();
+				grad_a_xyzw.setZero();
 			}
 
 			Quat gyro_quat(0, gyro.x(), gyro.y(), gyro.z());

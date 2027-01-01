@@ -1,6 +1,6 @@
 #pragma once
 
-#include "state.hpp"
+#include "utils.hpp"
 
 namespace misc {
 
@@ -13,7 +13,7 @@ class CsvLogger {
 
 		write_header();
 
-		worker = std::jthread(&CsvLogger::loop, this);
+		worker = std::jthread([this](std::stop_token st) { loop(st); });
 	}
 
 	void log(const State &state);

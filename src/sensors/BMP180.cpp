@@ -8,27 +8,25 @@
 namespace sensors {
 
 BMP180::BMP180(bool enabled, ExceptionChannel &exception_channel) : mock_data(!enabled), exception_channel(exception_channel) {
-	if (mock_data) {
-		worker = std::jthread(&BMP180::loop, this);
-		return;
+	if (!mock_data) {
+		f_dev = open("/dev/i2c-1", O_RDWR);
+		if (f_dev < 0) {
+			throw std::runtime_error(format_log("Cannot open I2C bus", LogLevel::Error, log_name));
+		}
+
+		if (ioctl(f_dev, I2C_SLAVE, addr) < 0) {
+			throw std::runtime_error(format_log("Address not found on I2C bus", LogLevel::Error, log_name));
+		}
+
+		uint8_t chip_id = i2c_smbus_read_byte_data(f_dev, chip_id_addr);
+		if (chip_id != chip_id_correct) {
+			throw std::runtime_error(format_log("Failed to communicate with BMP180", LogLevel::Error, log_name));
+		}
+
+		read_calib();
 	}
 
-	f_dev = open("/dev/i2c-1", O_RDWR);
-	if (f_dev < 0) {
-		throw std::runtime_error(format_log("Cannot open I2C bus", LogLevel::Error, log_name));
-	}
-
-	if (ioctl(f_dev, I2C_SLAVE, addr) < 0) {
-		throw std::runtime_error(format_log("Address not found on I2C bus", LogLevel::Error, log_name));
-	}
-
-	uint8_t chip_id = i2c_smbus_read_byte_data(f_dev, chip_id_addr);
-	if (chip_id != chip_id_correct) {
-		throw std::runtime_error(format_log("Failed to communicate with BMP180", LogLevel::Error, log_name));
-	}
-
-	read_calib();
-	worker = std::jthread(&BMP180::loop, this);
+	worker = std::jthread([this](std::stop_token st) { loop(st); });
 }
 
 BMP180::~BMP180() {

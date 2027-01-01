@@ -1,10 +1,11 @@
+#if 0
+
 #pragma once
 
 #include "BMP180.hpp"
 #include "MPU6050.hpp"
 #include "NEO6M.hpp"
 #include "madgwick.hpp"
-#include "optical_flow.hpp"
 #include <arpa/inet.h>
 
 // TODO: make it suitable for both GPS and optical flow at the same time
@@ -27,8 +28,7 @@ class Kalman {
 	inline static const Eigen::Matrix3d I3 = Eigen::Matrix3d::Identity();
 
 	// Kalman(filters::Madgwick *madgwick, sensors::MPU6050 *mpu6050, sensors::BMP180 *bmp180, sensors::NEO6M *neo6m);
-	Kalman(filters::Madgwick *madgwick, sensors::MPU6050 *mpu6050, sensors::BMP180 *bmp180,
-		   sensors::OpticalFlowTracker *optical_flow_tracker);
+	Kalman(filters::Madgwick *madgwick, sensors::MPU6050 *mpu6050, sensors::BMP180 *bmp180);
 
 	void update();
 	void print_estimate();
@@ -41,7 +41,6 @@ class Kalman {
 	sensors::MPU6050 *mpu6050;
 	sensors::BMP180 *bmp180;
 	// sensors::NEO6M *neo6m;
-	sensors::OpticalFlowTracker *optical_flow_tracker;
 
 	void predict_phase(double dt, const Eigen::Vector3d &control_vector, const Eigen::Matrix3d &rotation_matrix,
 					   Eigen::Matrix<double, STATE_DIM, 1> &priori_state_estimate,
@@ -62,3 +61,5 @@ class Kalman {
 };
 
 } // namespace filters
+
+#endif

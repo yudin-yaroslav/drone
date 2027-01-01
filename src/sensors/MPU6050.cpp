@@ -9,53 +9,50 @@
 namespace sensors {
 
 MPU6050::MPU6050(bool enabled, ExceptionChannel &exception_channel) : mock_data(!enabled), exception_channel(exception_channel) {
-	if (mock_data) {
-		worker = std::jthread(&MPU6050::loop, this);
-		return;
+	if (!mock_data) {
+		f_dev = open("/dev/i2c-1", O_RDWR);
+		if (f_dev < 0) {
+			throw std::runtime_error(format_log("Cannot open I2C bus", LogLevel::Error, log_name));
+		}
+
+		if (ioctl(f_dev, I2C_SLAVE, addr) < 0) {
+			throw std::runtime_error(format_log("Address not found on I2C bus", LogLevel::Error, log_name));
+		}
+
+		const int who_am_i = i2c_smbus_read_byte_data(f_dev, wia_addr);
+		if (who_am_i < 0) {
+			throw std::runtime_error(format_log("Failed to communicate with MPU6050", LogLevel::Error, log_name));
+		}
+
+		if (static_cast<std::uint8_t>(who_am_i) != addr) {
+			throw std::runtime_error(format_log("Address not found on I2C bus", LogLevel::Error, log_name));
+		}
+
+		i2c_smbus_write_byte_data(f_dev, pwr_mgmt_1, 0b00000000);
+		i2c_smbus_write_byte_data(f_dev, config, 0x01);
+		i2c_smbus_write_byte_data(f_dev, smplrt_div, 0b00000001);
+		i2c_smbus_write_byte_data(f_dev, gyro_config_addr, gyro_config);
+		i2c_smbus_write_byte_data(f_dev, accel_config_addr, accel_config);
+
+		i2c_smbus_write_byte_data(f_dev, 0x06, 0b00000000);
+		i2c_smbus_write_byte_data(f_dev, 0x07, 0b00000000);
+		i2c_smbus_write_byte_data(f_dev, 0x08, 0b00000000);
+		i2c_smbus_write_byte_data(f_dev, 0x09, 0b00000000);
+		i2c_smbus_write_byte_data(f_dev, 0x0A, 0b00000000);
+		i2c_smbus_write_byte_data(f_dev, 0x0B, 0b00000000);
+		i2c_smbus_write_byte_data(f_dev, 0x00, 0b10000001);
+		i2c_smbus_write_byte_data(f_dev, 0x01, 0b00000001);
+		i2c_smbus_write_byte_data(f_dev, 0x02, 0b10000001);
+
+		i2c_smbus_write_byte_data(f_dev, 0x38, 0b00000001);
+
+		read_calib();
+		if (!A_accel.isZero(0)) {
+			calibrated = true;
+		}
 	}
 
-	f_dev = open("/dev/i2c-1", O_RDWR);
-	if (f_dev < 0) {
-		throw std::runtime_error(format_log("Cannot open I2C bus", LogLevel::Error, log_name));
-	}
-
-	if (ioctl(f_dev, I2C_SLAVE, addr) < 0) {
-		throw std::runtime_error(format_log("Address not found on I2C bus", LogLevel::Error, log_name));
-	}
-
-	const int who_am_i = i2c_smbus_read_byte_data(f_dev, wia_addr);
-	if (who_am_i < 0) {
-		throw std::runtime_error(format_log("Failed to communicate with MPU6050", LogLevel::Error, log_name));
-	}
-
-	if (static_cast<std::uint8_t>(who_am_i) != addr) {
-		throw std::runtime_error(format_log("Address not found on I2C bus", LogLevel::Error, log_name));
-	}
-
-	i2c_smbus_write_byte_data(f_dev, pwr_mgmt_1, 0b00000000);
-	i2c_smbus_write_byte_data(f_dev, config, 0x01);
-	i2c_smbus_write_byte_data(f_dev, smplrt_div, 0b00000001);
-	i2c_smbus_write_byte_data(f_dev, gyro_config_addr, gyro_config);
-	i2c_smbus_write_byte_data(f_dev, accel_config_addr, accel_config);
-
-	i2c_smbus_write_byte_data(f_dev, 0x06, 0b00000000);
-	i2c_smbus_write_byte_data(f_dev, 0x07, 0b00000000);
-	i2c_smbus_write_byte_data(f_dev, 0x08, 0b00000000);
-	i2c_smbus_write_byte_data(f_dev, 0x09, 0b00000000);
-	i2c_smbus_write_byte_data(f_dev, 0x0A, 0b00000000);
-	i2c_smbus_write_byte_data(f_dev, 0x0B, 0b00000000);
-	i2c_smbus_write_byte_data(f_dev, 0x00, 0b10000001);
-	i2c_smbus_write_byte_data(f_dev, 0x01, 0b00000001);
-	i2c_smbus_write_byte_data(f_dev, 0x02, 0b10000001);
-
-	i2c_smbus_write_byte_data(f_dev, 0x38, 0b00000001);
-
-	read_calib();
-	if (!A_accel.isZero(0)) {
-		calibrated = true;
-	}
-
-	worker = std::jthread(&MPU6050::loop, this);
+	worker = std::jthread([this](std::stop_token st) { loop(st); });
 }
 
 MPU6050::~MPU6050() {
@@ -88,7 +85,7 @@ void MPU6050::loop(std::stop_token st) {
 				std::this_thread::sleep_for(std::chrono::milliseconds(2));
 			}
 		} else {
-			auto int_request = gpiod::chip("/dev/gpiochip0")
+			auto int_request = gpiod::chip("/dev/gpiochip15")
 								   .prepare_request()
 								   .set_consumer("mpu6050_int")
 								   .add_line_settings(int_pin, gpiod::line_settings()

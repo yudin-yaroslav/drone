@@ -18,7 +18,7 @@ class ESCController {
 	ESCController(filters::Madgwick *madgwick, sensors::MPU6050 *gyro, ESCManager *esc_manager,
 				  ExceptionChannel &exception_channel)
 		: madgwick(madgwick), gyro(gyro), esc_manager(esc_manager), exception_channel(exception_channel) {
-		worker = std::jthread(&ESCController::loop, this);
+		worker = std::jthread([this](std::stop_token st) { loop(st); });
 	}
 
 	void set_desired_tilt(const Vec2 &new_tilt);

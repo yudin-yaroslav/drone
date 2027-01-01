@@ -74,17 +74,14 @@ RMC NEO6M::parse_rmc(const std::string &line) {
 }
 
 NEO6M::NEO6M(bool enabled, ExceptionChannel &exception_channel) : mock_data(!enabled), exception_channel(exception_channel) {
-	if (mock_data) {
-		worker = std::jthread(&NEO6M::loop, this);
-		return;
+	if (!mock_data) {
+		f_dev = open("/dev/ttyAMA0", O_RDONLY | O_NOCTTY | O_NONBLOCK);
+		if (f_dev < 0) {
+			throw std::runtime_error(format_log("Cannot open UART port", LogLevel::Error, log_name));
+		}
 	}
 
-	f_dev = open("/dev/ttyAMA0", O_RDONLY | O_NOCTTY | O_NONBLOCK);
-	if (f_dev < 0) {
-		throw std::runtime_error(format_log("Cannot open UART port", LogLevel::Error, log_name));
-	}
-
-	worker = std::jthread(&NEO6M::loop, this);
+	worker = std::jthread([this](std::stop_token st) { loop(st); });
 }
 
 NEO6M::~NEO6M() {
