@@ -9,7 +9,7 @@
 #include <condition_variable>
 #include <gpiod.hpp>
 
-namespace telemetry {
+namespace sensors {
 
 class MPU6050 {
   public:
@@ -121,4 +121,4 @@ class MPU6050 {
 	ExceptionChannel &exception_channel;
 };
 
-} // namespace telemetry
+} // namespace sensors

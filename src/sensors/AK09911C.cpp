@@ -6,7 +6,7 @@
 #include "AK09911C.hpp"
 #include "ellipsoid_fitter.hpp"
 
-namespace telemetry {
+namespace sensors {
 
 AK09911C::AK09911C(bool enabled, ExceptionChannel &exception_channel)
 	: exception_channel(exception_channel), mock_data(!enabled) {
@@ -255,9 +255,9 @@ void AK09911C::calibrate_flux(bool load_from_file, bool save_to_file) {
 
 			Vec3 point = get_flux();
 
-			cout << format_log("Saved point " + std::to_string(points.size() + 1) + "/" + std::to_string(number_of_points) +": " + std::to_string(point.x()) + ", " +
-								   std::to_string(point.y()) + ", " + std::to_string(point.z()) +
-								   ", norm=" + std::to_string(point.norm()),
+			cout << format_log("Saved point " + std::to_string(points.size() + 1) + "/" + std::to_string(number_of_points) +
+								   ": " + std::to_string(point.x()) + ", " + std::to_string(point.y()) + ", " +
+								   std::to_string(point.z()) + ", norm=" + std::to_string(point.norm()),
 							   LogLevel::Debug, log_name)
 				 << endl;
 
@@ -293,7 +293,7 @@ void AK09911C::calibrate_flux(bool load_from_file, bool save_to_file) {
 	cout << A << endl;
 	cout << b << endl;
 
-	for (const auto& p : points) {
+	for (const auto &p : points) {
 		Vec3 c = A * (p - b);
 		std::cout << c.norm() << '\n';
 	}
@@ -312,4 +312,4 @@ void AK09911C::calibrate_flux(bool load_from_file, bool save_to_file) {
 	}
 }
 
-} // namespace telemetry
+} // namespace sensors

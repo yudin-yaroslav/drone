@@ -13,7 +13,7 @@
 #include <csignal>
 
 using namespace std;
-using namespace telemetry;
+using namespace sensors;
 using namespace filters;
 using namespace communication;
 using namespace motors;
@@ -42,7 +42,7 @@ int main() {
 	TransportStreamBuf transport_stream(std::cout.rdbuf(), &transport_manager);
 	std::cout.rdbuf(&transport_stream);
 
-	CsvLogger csv_telemetry_logger{"telemetry_"};
+	CsvLogger csv_sensors_logger{"sensors_"};
 
 	// Sensors
 	MPU6050 accel_gyro{RPI_HARDWARE, exception_channel};
@@ -76,7 +76,7 @@ int main() {
 
 	std::jthread radio_thread([&](std::stop_token st) {
 		auto next_orientation = steady_clock::now();
-		auto next_telemetry = next_orientation;
+		auto next_sensors = next_orientation;
 
 		while (!st.stop_requested()) {
 			const auto now = steady_clock::now();
@@ -96,8 +96,8 @@ int main() {
 				transport_manager.transmit(local_state.orientation, PacketType::orientation);
 			}
 
-			if (now >= next_telemetry) {
-				next_telemetry += milliseconds(20);
+			if (now >= next_sensors) {
+				next_sensors += milliseconds(20);
 
 				State local_state;
 
@@ -136,7 +136,7 @@ int main() {
 				transport_manager.transmit(local_state.outer_PID_coeffs, PacketType::outer_PID_coeffs);
 				transport_manager.transmit(local_state.inner_PID_coeffs, PacketType::inner_PID_coeffs);
 
-				csv_telemetry_logger.log(local_state);
+				csv_sensors_logger.log(local_state);
 			}
 
 			std::this_thread::sleep_for(milliseconds(1));

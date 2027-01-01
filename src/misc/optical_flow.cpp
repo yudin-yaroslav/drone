@@ -8,7 +8,7 @@
 #include <sstream>
 #include <thread>
 
-namespace telemetry {
+namespace misc {
 
 static std::string get_session_directory() {
 	static const std::string session_dir = [] {
@@ -302,4 +302,4 @@ cv::Mat OpticalFlowTracker::get_frame() {
 	return current_frame.clone();
 }
 
-} // namespace telemetry
+} // namespace misc

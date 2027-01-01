@@ -8,7 +8,7 @@
 #include "utils.hpp"
 #include <condition_variable>
 
-namespace telemetry {
+namespace sensors {
 
 class AK09911C {
   public:
@@ -77,4 +77,4 @@ class AK09911C {
 	ExceptionChannel &exception_channel;
 };
 
-} // namespace telemetry
+} // namespace sensors

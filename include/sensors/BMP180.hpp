@@ -7,7 +7,7 @@
 
 #include "utils.hpp"
 
-namespace telemetry {
+namespace sensors {
 
 class BMP180 {
   public:
@@ -74,4 +74,4 @@ class BMP180 {
 	std::jthread worker;
 	ExceptionChannel &exception_channel;
 };
-} // namespace telemetry
+} // namespace sensors

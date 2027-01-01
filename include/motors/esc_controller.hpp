@@ -15,7 +15,7 @@ class ESCController {
 	static constexpr double quadratic_b = 0.393039;
 	static constexpr double quadratic_c = 0.0;
 
-	ESCController(filters::Madgwick *madgwick, telemetry::MPU6050 *gyro, ESCManager *esc_manager,
+	ESCController(filters::Madgwick *madgwick, sensors::MPU6050 *gyro, ESCManager *esc_manager,
 				  ExceptionChannel &exception_channel)
 		: madgwick(madgwick), gyro(gyro), esc_manager(esc_manager), exception_channel(exception_channel) {
 		worker = std::jthread(&ESCController::loop, this);
@@ -58,7 +58,7 @@ class ESCController {
 
 	filters::Madgwick *madgwick = nullptr;
 	ESCManager *esc_manager = nullptr;
-	telemetry::MPU6050 *gyro = nullptr;
+	sensors::MPU6050 *gyro = nullptr;
 
 	std::atomic<ControlMode> control_mode{ControlMode::SingleLoop};
 

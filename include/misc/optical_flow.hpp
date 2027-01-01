@@ -5,7 +5,7 @@
 #include <opencv2/opencv.hpp>
 #include <vector>
 
-namespace telemetry {
+namespace misc {
 
 class OpticalFlowTracker : Sensor {
   public:
@@ -66,4 +66,4 @@ class OpticalFlowTracker : Sensor {
 	std::string pipeline;
 };
 
-} // namespace telemetry
+} // namespace misc

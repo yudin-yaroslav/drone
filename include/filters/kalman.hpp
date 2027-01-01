@@ -26,9 +26,9 @@ class Kalman {
 
 	inline static const Eigen::Matrix3d I3 = Eigen::Matrix3d::Identity();
 
-	// Kalman(filters::Madgwick *madgwick, telemetry::MPU6050 *mpu6050, telemetry::BMP180 *bmp180, telemetry::NEO6M *neo6m);
-	Kalman(filters::Madgwick *madgwick, telemetry::MPU6050 *mpu6050, telemetry::BMP180 *bmp180,
-		   telemetry::OpticalFlowTracker *optical_flow_tracker);
+	// Kalman(filters::Madgwick *madgwick, sensors::MPU6050 *mpu6050, sensors::BMP180 *bmp180, sensors::NEO6M *neo6m);
+	Kalman(filters::Madgwick *madgwick, sensors::MPU6050 *mpu6050, sensors::BMP180 *bmp180,
+		   sensors::OpticalFlowTracker *optical_flow_tracker);
 
 	void update();
 	void print_estimate();
@@ -38,10 +38,10 @@ class Kalman {
 
   private:
 	filters::Madgwick *madgwick;
-	telemetry::MPU6050 *mpu6050;
-	telemetry::BMP180 *bmp180;
-	// telemetry::NEO6M *neo6m;
-	telemetry::OpticalFlowTracker *optical_flow_tracker;
+	sensors::MPU6050 *mpu6050;
+	sensors::BMP180 *bmp180;
+	// sensors::NEO6M *neo6m;
+	sensors::OpticalFlowTracker *optical_flow_tracker;
 
 	void predict_phase(double dt, const Eigen::Vector3d &control_vector, const Eigen::Matrix3d &rotation_matrix,
 					   Eigen::Matrix<double, STATE_DIM, 1> &priori_state_estimate,

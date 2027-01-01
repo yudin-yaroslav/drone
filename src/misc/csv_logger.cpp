@@ -1,6 +1,6 @@
 #include "csv_logger.hpp"
 
-namespace telemetry {
+namespace misc {
 
 void CsvLogger::write_header() {
 	out << "time_ms,"
@@ -26,8 +26,7 @@ void CsvLogger::write_sample(const Sample &s) {
 		<< st.acceleration_accel.z() << ',' << st.flux.x() << ',' << st.flux.y() << ',' << st.flux.z() << ',' << st.temperature
 		<< ',' << st.pressure << ',' << st.motor_throttles[0] << ',' << st.motor_throttles[1] << ',' << st.motor_throttles[2]
 		<< ',' << st.motor_throttles[3] << ',' << st.base_throttle << ',' << st.desired_tilt.x() << ',' << st.desired_tilt.y()
-		<< ',' << st.outer_PID_coeffs[0] << ','
-		<< st.outer_PID_coeffs[1] << ',' << st.outer_PID_coeffs[2] << '\n';
+		<< ',' << st.outer_PID_coeffs[0] << ',' << st.outer_PID_coeffs[1] << ',' << st.outer_PID_coeffs[2] << '\n';
 }
 
 void CsvLogger::loop(std::stop_token st) {
@@ -71,4 +70,4 @@ void CsvLogger::log(const State &state) {
 	});
 }
 
-} // namespace telemetry
+} // namespace misc

@@ -2,7 +2,7 @@
 
 #include "utils.hpp"
 
-namespace telemetry {
+namespace sensors {
 
 struct RMC {
 	int hour;
@@ -50,4 +50,4 @@ class NEO6M {
 	ExceptionChannel &exception_channel;
 };
 
-} // namespace telemetry
+} // namespace sensors

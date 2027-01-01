@@ -2,7 +2,7 @@
 
 #include "state.hpp"
 
-namespace telemetry {
+namespace misc {
 
 class CsvLogger {
   public:
@@ -49,4 +49,4 @@ class CsvLogger {
 	clock::time_point t0;
 };
 
-} // namespace telemetry
+} // namespace misc

@@ -11,7 +11,7 @@ class Madgwick {
   public:
 	static constexpr std::string_view log_name = "Madgwick";
 
-	Madgwick(double beta_accel, double beta_mag, telemetry::MPU6050 *accel_gyro, telemetry::AK09911C *magnetometer,
+	Madgwick(double beta_accel, double beta_mag, sensors::MPU6050 *accel_gyro, sensors::AK09911C *magnetometer,
 			 ExceptionChannel &exception_channel);
 
 	const Quat get_orient() const;
@@ -19,8 +19,8 @@ class Madgwick {
 	double get_frequency() const { return frequency_hz.load(std::memory_order_relaxed); }
 
   private:
-	telemetry::MPU6050 *accel_gyro = nullptr;
-	telemetry::AK09911C *magnetometer = nullptr;
+	sensors::MPU6050 *accel_gyro = nullptr;
+	sensors::AK09911C *magnetometer = nullptr;
 
 	void initialize_orientation();
 	void loop(std::stop_token st);

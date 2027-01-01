@@ -16,7 +16,7 @@ using namespace std::chrono;
 
 namespace filters {
 
-Madgwick::Madgwick(double beta_accel, double beta_mag, telemetry::MPU6050 *accel_gyro, telemetry::AK09911C *magnetometer,
+Madgwick::Madgwick(double beta_accel, double beta_mag, sensors::MPU6050 *accel_gyro, sensors::AK09911C *magnetometer,
 				   ExceptionChannel &exception_channel)
 	: beta_accel(beta_accel), beta_mag(beta_mag), accel_gyro(accel_gyro), magnetometer(magnetometer),
 	  exception_channel(exception_channel) {

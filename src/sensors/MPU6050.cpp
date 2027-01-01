@@ -6,7 +6,7 @@
 #include "MPU6050.hpp"
 #include "ellipsoid_fitter.hpp"
 
-namespace telemetry {
+namespace sensors {
 
 MPU6050::MPU6050(bool enabled, ExceptionChannel &exception_channel) : mock_data(!enabled), exception_channel(exception_channel) {
 	if (mock_data) {
@@ -453,4 +453,4 @@ void MPU6050::wait_for_data() {
 	cv.wait(lock, [&] { return data_ready; });
 }
 
-} // namespace telemetry
+} // namespace sensors

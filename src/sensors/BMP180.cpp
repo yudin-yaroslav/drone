@@ -5,7 +5,7 @@
 
 #include "BMP180.hpp"
 
-namespace telemetry {
+namespace sensors {
 
 BMP180::BMP180(bool enabled, ExceptionChannel &exception_channel) : mock_data(!enabled), exception_channel(exception_channel) {
 	if (mock_data) {
@@ -211,4 +211,4 @@ double BMP180::get_altitude() {
 	return 44300 * (1 - pow(current_pressure / SEA_LEVEL_PRESSURE, 0.19));
 }
 
-} // namespace telemetry
+} // namespace sensors

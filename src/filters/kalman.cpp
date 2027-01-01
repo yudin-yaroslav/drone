@@ -10,10 +10,10 @@ using namespace std::chrono;
 
 namespace filters {
 
-// Kalman::Kalman(filters::Madgwick *madgwick, telemetry::MPU6050 *mpu6050, telemetry::BMP180 *bmp180, telemetry::NEO6M *neo6m)
+// Kalman::Kalman(filters::Madgwick *madgwick, sensors::MPU6050 *mpu6050, sensors::BMP180 *bmp180, sensors::NEO6M *neo6m)
 // : madgwick(madgwick), mpu6050(mpu6050), bmp180(bmp180), neo6m(neo6m) {
-Kalman::Kalman(filters::Madgwick *madgwick, telemetry::MPU6050 *mpu6050, telemetry::BMP180 *bmp180,
-			   telemetry::OpticalFlowTracker *optical_flow_tracker)
+Kalman::Kalman(filters::Madgwick *madgwick, sensors::MPU6050 *mpu6050, sensors::BMP180 *bmp180,
+			   sensors::OpticalFlowTracker *optical_flow_tracker)
 	: madgwick(madgwick), mpu6050(mpu6050), bmp180(bmp180), optical_flow_tracker(optical_flow_tracker) {
 
 	posteriori_state_estimate.setZero();

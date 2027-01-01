@@ -1,6 +1,6 @@
 #include "NEO6M.hpp"
 
-namespace telemetry {
+namespace sensors {
 
 static double nmea_to_decimal(double value) {
 	double degrees = std::floor(value / 100.0);
@@ -145,4 +145,4 @@ Vec2 NEO6M::get_location() const {
 	return location;
 }
 
-} // namespace telemetry
+} // namespace sensors
